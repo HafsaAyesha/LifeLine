@@ -103,6 +103,9 @@ test('emergency alerts use the pilot audience and create only audited in-app not
     const search = await call('/donors/search?' + new URLSearchParams({ city, bloodGroup: 'A+' }));
     assert.equal(search.json.data.pagination.totalResults, 2);
     const locations = config.PILOT_LOCATIONS;
+    config.PILOT_LOCATIONS = [...locations, { city: 'Other Fixture City', areas: [area] }];
+    const secondCity = await call(alerts + '/preview?' + new URLSearchParams({ city: 'Other Fixture City' }), admin);
+    assert.deepEqual([secondCity.status, secondCity.json.data], [200, { count: 1 }]);
     config.PILOT_LOCATIONS = [];
     try {
       assert.equal((await call(preview, admin)).status, 503);

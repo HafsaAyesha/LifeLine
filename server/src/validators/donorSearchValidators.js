@@ -12,12 +12,12 @@ export const donorSearchQuery = z.strictObject({
 }).superRefine(({ city, area }, context) => {
   if (!city && !area) return;
 
-  const location = city ? config.PILOT_LOCATIONS.find((entry) => entry.city === city) : config.PILOT_LOCATIONS[0];
-  if (city && !location) {
-    context.addIssue({ code: 'custom', path: ['city'], message: 'Select the approved pilot city.' });
+  const locations = config.PILOT_LOCATIONS.filter((entry) => !city || entry.city === city);
+  if (city && !locations.length) {
+    context.addIssue({ code: 'custom', path: ['city'], message: 'Select an approved city.' });
     return;
   }
-  if (area && !location?.areas.includes(area)) {
-    context.addIssue({ code: 'custom', path: ['area'], message: 'Select an area from the approved pilot city.' });
+  if (area && !locations.some(({ areas }) => areas.includes(area))) {
+    context.addIssue({ code: 'custom', path: ['area'], message: 'Select an approved area.' });
   }
 });

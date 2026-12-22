@@ -34,7 +34,7 @@ npm --prefix client run preview
 
 Open [http://localhost:4173](http://localhost:4173/) using the same hostname configured in `APP_ORIGIN`. The preview serves the bundled files and proxies `/api` to Express. Use `curl --fail http://localhost:4173/api/health` to check MongoDB connectivity. If you need to rebuild the frontend, run `npm --prefix client run build`.
 
-Public registration creates a requester. The archive supplies no seeded accounts or live pilot settings. See [Local test settings and roles](../README.md#local-test-settings-and-roles) to set a sample city and cooldown and to make a registered account an administrator or donor. The documented [synthetic rehearsal](phase-1-pilot-rehearsal.md) exercises donor and administrator workflows with isolated fixtures. See [deployment readiness](deployment-readiness.md) for remaining operational approvals and verification.
+Public registration creates a requester. The archive supplies no seeded accounts or live pilot settings. See [Local test settings and roles](../README.md#local-test-settings-and-roles) to set sample cities and a cooldown and to make a registered account an administrator or donor. The documented [synthetic rehearsal](phase-1-pilot-rehearsal.md) exercises donor and administrator workflows with isolated fixtures. See [deployment readiness](deployment-readiness.md) for remaining operational approvals and verification.
 
 ## Rebuild the ZIP from a Git checkout
 

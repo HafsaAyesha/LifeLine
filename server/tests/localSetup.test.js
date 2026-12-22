@@ -37,7 +37,7 @@ test('local setup fills only unset values and its cooldown cannot be used in pro
     const created = await readFile(path, 'utf8');
     const { stdout } = await runScript([`--env-file=${path}`, '--input-type=module', '-e', checkConfig]);
     const [locations, policy] = JSON.parse(stdout);
-    assert.deepEqual(locations, [{ city: 'Lahore', areas: ['Gulberg', 'DHA'] }]);
+    assert.deepEqual(locations.map(({ city }) => city), ['Lahore', 'Karachi', 'Islamabad', 'Rawalpindi']);
     assert.equal(policy.intervalDays, 90);
     await setup(path);
     assert.equal(await readFile(path, 'utf8'), created);
@@ -56,6 +56,19 @@ test('local setup fills only unset values and its cooldown cannot be used in pro
     assert.ok(text.startsWith(`JWT_SECRET=synthetic\n${city}\n`));
     assert.equal(text.match(/APPROVED_DONATION_COOLDOWN=/g).length, 1);
     assert.equal(JSON.parse(parseEnv(text).APPROVED_DONATION_COOLDOWN).intervalDays, 90);
+  });
+
+  await t.test('replaces the earlier Lahore sample but keeps an edited one', async () => {
+    const path = join(directory, 'earlier.env');
+    const earlier = '[{"city":"Lahore","areas":["Gulberg","DHA"]}]';
+    await writeFile(path, `PILOT_LOCATIONS=${earlier}\n`);
+    await setup(path);
+    assert.equal(JSON.parse(parseEnv(await readFile(path, 'utf8')).PILOT_LOCATIONS).length, 4);
+
+    const edited = earlier.replace('"DHA"', '"DHA","Johar Town"');
+    await writeFile(path, `PILOT_LOCATIONS=${edited}\n`);
+    await setup(path);
+    assert.equal(parseEnv(await readFile(path, 'utf8')).PILOT_LOCATIONS, edited);
   });
 
   await t.test('refuses a production configuration', async () => {

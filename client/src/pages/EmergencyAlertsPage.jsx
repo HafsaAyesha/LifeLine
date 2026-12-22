@@ -94,9 +94,9 @@ function AlertForm({ options, onChange }) {
       <fieldset disabled={Boolean(busy)}>
         <div className="row g-3">
           <div className="col-sm-6">
-            <label className="form-label" htmlFor="alert-city">Pilot city</label>
+            <label className="form-label" htmlFor="alert-city">City</label>
             <select className="form-select" id="alert-city" name="city" required value={draft.city} onChange={change}>
-              <option value="">Choose the pilot city</option>
+              <option value="">Choose a city</option>
               {options.locations.map(({ city }) => <option key={city}>{city}</option>)}
             </select>
           </div>
@@ -251,11 +251,11 @@ export default function EmergencyAlertsPage() {
           <button type="button" className="btn btn-outline-danger" onClick={() => {
             setOptionsError('');
             setAttempt((current) => current + 1);
-          }}>Retry loading the pilot city</button>
+          }}>Retry loading cities</button>
         </div>
-      ) : !options ? <p role="status">Loading pilot city…</p> : options.locations.length ? (
+      ) : !options ? <p role="status">Loading cities…</p> : options.locations.length ? (
         <AlertForm options={options} onChange={refresh} />
-      ) : <p role="status">Alerts are unavailable until the approved pilot city is configured.</p>}
+      ) : <p role="status">Alerts are unavailable until the approved cities are configured.</p>}
       <AlertHistory page={page} version={version} onChange={refresh} />
     </div>
   );

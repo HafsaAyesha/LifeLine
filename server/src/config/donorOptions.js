@@ -16,4 +16,7 @@ export const pilotLocationsSchema = z.string().transform((value, context) => {
     context.addIssue({ code: 'custom', message: 'Provide a JSON list of pilot locations.' });
     return z.NEVER;
   }
-}).pipe(z.array(z.strictObject({ city: locationName, areas })).max(1));
+}).pipe(z.array(z.strictObject({ city: locationName, areas })).refine(
+  (list) => new Set(list.map(({ city }) => city)).size === list.length,
+  'City names must be unique.',
+));

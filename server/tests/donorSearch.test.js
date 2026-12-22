@@ -51,7 +51,7 @@ test('public donor search filters, applies the approved cooldown, and paginates 
   const passwordHash = '$2b$12$' + 'A'.repeat(53);
   async function fixture(sequence, overrides = {}) {
     const {
-      roles = ['donor'], status = 'active', bloodGroup = 'AB+', area = north,
+      roles = ['donor'], status = 'active', bloodGroup = 'AB+', city: donorCity = city, area = north,
       visibility = 'public', age = 9, donationAge = 3, confirmationStatus = 'confirmed',
     } = overrides;
     const user = await User.create({
@@ -59,7 +59,7 @@ test('public donor search filters, applies the approved cooldown, and paginates 
       email: `synthetic-${sequence}@example.test`, passwordHash, roles, status,
     });
     const profile = await DonorProfile.create({
-      userId: user.id, bloodGroup, city, area, visibility, createdAt: daysAgo(age),
+      userId: user.id, bloodGroup, city: donorCity, area, visibility, createdAt: daysAgo(age),
     });
     if (donationAge !== null) {
       await Donation.create({
@@ -167,6 +167,24 @@ test('public donor search filters, applies the approved cooldown, and paginates 
     assert.doesNotMatch(JSON.stringify(result.body.data), /synthetic-|Private|fixture centre|donationDate|passwordHash|userId|_id/);
     for (const path of ['/me', '/options', '/me/cooldown']) {
       assert.equal((await fetch(base + path)).status, 401);
+    }
+  });
+
+  await t.test('separates cities that share an area name', async () => {
+    const otherCity = 'Second Fixture City';
+    config.PILOT_LOCATIONS = [...locations, { city: otherCity, areas: [south, 'Second Only'] }];
+    const { user, profile } = await fixture(12, { bloodGroup: 'B-', city: otherCity, area: south, age: 20 });
+    try {
+      const other = { bloodGroup: 'B-', city: otherCity, area: south };
+      const found = async (filters) => displayFields((await search(filters)).body.data.donors);
+      assert.deepEqual(await found({ city: otherCity }), [other]);
+      assert.deepEqual(await found({ city, area: south }), expected.slice(1, 3));
+      assert.deepEqual(await found({ area: south }), [...expected.slice(1, 3), other]);
+      assert.deepEqual(await found(''), [...expected, other]);
+      assert.equal((await search({ city, area: 'Second Only' })).status, 400);
+    } finally {
+      config.PILOT_LOCATIONS = locations;
+      await Promise.all([User.deleteOne({ _id: user.id }), DonorProfile.deleteOne({ _id: profile.id }), Donation.deleteMany({ donorId: profile.id })]);
     }
   });
 

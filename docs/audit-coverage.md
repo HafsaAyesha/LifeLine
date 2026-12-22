@@ -13,7 +13,7 @@ All application audit writes pass through `server/src/services/auditService.js` 
 | Activate or deactivate the approved cooldown setting | `setting.donationCooldown.change` | Setting key and previous and new approved policy snapshots |
 | Close or reopen a support ticket | `supportTicket.status` | Previous and new status |
 | Reply to a support ticket | `supportTicket.respond` | Ticket ID |
-| Create an emergency alert or retry an incomplete send | `emergencyAlert.send` | Pilot city, optional blood group, and notification counts. A retry uses the alert's existing entry. |
+| Create an emergency alert or retry an incomplete send | `emergencyAlert.send` | City, optional blood group, and notification counts. A retry uses the alert's existing entry. |
 | Grant or remove privileged roles, assign support tickets, cancel alerts | No application operation | These actions have no application routes. |
 
 The audit service selects metadata per action. It omits credentials, contact details, eligibility answers, free-text reasons, alert messages, and support content. Older audit entries may contain historical free-text reasons. Normal model reads exclude that legacy field. The application provides no audit data viewing, editing, or deletion route. The admin alert history reads alert records and their delivery counts. Audit review uses restricted operational database access.

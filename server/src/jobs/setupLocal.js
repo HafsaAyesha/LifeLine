@@ -3,9 +3,14 @@ import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import { localTestPolicyPrefix } from '../config/cooldownPolicy.js';
 
-// Sample values for trying the app locally. Neither the city nor the interval is approved for a live pilot.
+// Sample values for trying the app locally. Neither the cities nor the interval are approved for a live pilot.
 const samples = {
-  PILOT_LOCATIONS: [{ city: 'Lahore', areas: ['Gulberg', 'DHA'] }],
+  PILOT_LOCATIONS: [
+    { city: 'Lahore', areas: ['Gulberg', 'DHA'] },
+    { city: 'Karachi', areas: ['Clifton', 'DHA', 'Gulshan-e-Iqbal', 'North Nazimabad', 'Saddar'] },
+    { city: 'Islamabad', areas: ['Blue Area', 'F-7', 'F-10', 'G-9', 'I-8'] },
+    { city: 'Rawalpindi', areas: ['Bahria Town', 'Chaklala', 'Saddar', 'Satellite Town'] },
+  ],
   APPROVED_DONATION_COOLDOWN: {
     version: `${localTestPolicyPrefix}90-days`,
     intervalDays: 90,
@@ -14,6 +19,9 @@ const samples = {
     reminderDaysAfterDonation: 90,
   },
 };
+
+// The sample this command wrote before it included more cities. It is replaced, but edited values are kept.
+const earlierSampleLocations = '[{"city":"Lahore","areas":["Gulberg","DHA"]}]';
 
 function isUnset(value) {
   return !value?.trim() || /^\[\s*\]$/.test(value.trim());
@@ -37,7 +45,8 @@ try {
 
   const original = text;
   for (const [name, sample] of Object.entries(samples)) {
-    if (!isUnset(current[name])) {
+    const isEarlierSample = name === 'PILOT_LOCATIONS' && current[name]?.trim() === earlierSampleLocations;
+    if (!isUnset(current[name]) && !isEarlierSample) {
       console.log(`${name} is already set. Kept your value.`);
       continue;
     }

@@ -41,7 +41,7 @@ function NewRequestForm() {
   }
   if (!options) return <p role="status" className="mb-0">Loading request form…</p>;
   if (!options.locations.length) {
-    return <p role="status" className="mb-0">Posting will open when the pilot city and areas are configured.</p>;
+    return <p role="status" className="mb-0">Posting will open when the approved cities and areas are configured.</p>;
   }
 
   const selectedCity = options.locations.find(({ city }) => city === form.city);
@@ -67,7 +67,7 @@ function NewRequestForm() {
     const deadline = new Date(`${form.deadline}+05:00`);
     const validation = {};
     if (!options.bloodGroups.includes(form.bloodGroup)) validation.bloodGroup = 'Choose a blood group.';
-    if (!selectedCity) validation.city = 'Choose the pilot city.';
+    if (!selectedCity) validation.city = 'Choose a city.';
     if (!selectedCity?.areas.includes(form.area)) validation.area = 'Choose an area in the selected city.';
     if (!Number.isSafeInteger(units) || units < 1) validation.units = 'Enter a positive whole number.';
     if (!hospitalLocation || hospitalLocation.length > maxLocationLength) {

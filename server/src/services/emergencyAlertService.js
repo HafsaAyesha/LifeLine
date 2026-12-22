@@ -1,19 +1,13 @@
-import { config } from '../config/env.js';
 import { EmergencyAlert } from '../models/EmergencyAlert.js';
 import { RequestError } from '../utils/RequestError.js';
 import { beginAudit, findAudit, finishAudit, recordAlertAuditOutcome } from './auditService.js';
 import { readActiveCooldownPolicy } from './cooldownSettingService.js';
 import { forEachEligibleDonorBatch } from './donorSearchService.js';
 import { countEmergencyAlertNotifications, writeEmergencyAlertBatch } from './notificationService.js';
+import { requireApprovedCity } from './pilotLocationService.js';
 
 // The app runs as one API process. A restart releases the lock and leaves the alert available for retry.
 const runningAlerts = new Set();
-
-function requirePilotCity(city) {
-  const pilot = config.PILOT_LOCATIONS[0];
-  if (!pilot) throw new RequestError(503, 'The approved pilot city has not been configured.');
-  if (pilot.city !== city) throw new RequestError(400, 'Select the approved pilot city.');
-}
 
 function filtersFor({ city, bloodGroup }) {
   return { city, ...(bloodGroup ? { bloodGroup } : {}) };
@@ -35,7 +29,7 @@ function serializeAlert(alert, actorId) {
 }
 
 export async function previewEmergencyAlert(target) {
-  requirePilotCity(target.city);
+  requireApprovedCity(target.city);
   let count = 0;
   const readiness = await forEachEligibleDonorBatch(filtersFor(target), (batch) => { count += batch.length; });
   requireEligibility(readiness === 'ready');
@@ -65,7 +59,7 @@ async function deliverAlert(alert, actorId) {
       await alert.save();
       return serializeAlert(alert, actorId);
     }
-    requirePilotCity(alert.city);
+    requireApprovedCity(alert.city);
     requireEligibility(await readActiveCooldownPolicy());
 
     const processing = { status: 'processing', createdCount: null, failedCount: null };
@@ -94,7 +88,7 @@ export async function sendEmergencyAlert(actorId, { submissionId, message, city,
   const existing = await EmergencyAlert.findOne(identity);
   if (existing) return reusedAlert(existing, { message, city, bloodGroup }, actorId);
 
-  requirePilotCity(city);
+  requireApprovedCity(city);
   requireEligibility(await readActiveCooldownPolicy());
 
   const alert = new EmergencyAlert({ ...identity, message, city, bloodGroup });

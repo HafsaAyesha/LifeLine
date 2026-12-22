@@ -28,9 +28,9 @@ The example points to the local `lifedrop` database. Edit `server/.env` if Mongo
 
 ### Local test settings and roles
 
-The example leaves the pilot city and donation cooldown empty until real values are approved, so donor profiles, blood requests and donor search stay unavailable. To try them locally with synthetic data:
+The example leaves the cities and donation cooldown empty until real values are approved, so donor profiles, blood requests and donor search stay unavailable. To try them locally with synthetic data:
 
-1. Run `npm --prefix server run setup:local`, then restart the server. It fills in a sample city (Lahore, with Gulberg and DHA) and a 90-day test cooldown in `server/.env`. It keeps any values you already set. These samples are not approved policy.
+1. Run `npm --prefix server run setup:local`, then restart the server. It fills in four sample cities with a few areas each (Lahore, Karachi, Islamabad and Rawalpindi) and a 90-day test cooldown in `server/.env`. It keeps any values you already set, except that it replaces the Lahore-only sample from earlier versions. These samples are not approved policy.
 2. Register an account in the app, then give it a role:
 
    ```sh
@@ -134,7 +134,7 @@ See [Account request review](docs/account-requests.md) for the safeguards and wh
 
 Accounts with the existing donor role can manage their profile at `/donor-profile`. The authenticated API provides `GET /api/donors/options` and `GET`, `POST`, and `PATCH /api/donors/me`. The server derives ownership from the signed-in account.
 
-Set `PILOT_LOCATIONS` to a JSON array with one approved city and its area names, in the shape `[{"city":"<approved city>","areas":["<approved area>"]}]`. The default is an empty array until those values are approved. For local testing, see [Local test settings and roles](#local-test-settings-and-roles). A donor-role enablement process for a live pilot is still pending.
+Set `PILOT_LOCATIONS` to a JSON array of approved cities and their area names, in the shape `[{"city":"<approved city>","areas":["<approved area>"]}]`. Add one object per city, and use each city name once. The default is an empty array until those values are approved. For local testing, see [Local test settings and roles](#local-test-settings-and-roles). A donor-role enablement process for a live pilot is still pending.
 
 Profiles start private. The public-field allowlist contains blood group, city, and area. The server excludes private and incomplete profiles from that projection. Profile completeness only describes the profile fields. The preliminary self-check currently displays its disclaimer and an unavailable state while the reviewed policy is pending.
 
@@ -166,7 +166,7 @@ The first account-page claim on or after the configured date records one in-app 
 
 ## Public donor search
 
-`GET /api/donors/search` accepts optional `bloodGroup`, `city`, and `area` filters. Use approved pilot names for city and area. An area alone refers to the configured pilot city. URL-encode a positive blood group such as `O+` as `O%2B`.
+`GET /api/donors/search` accepts optional `bloodGroup`, `city`, and `area` filters. Use approved pilot names for city and area. An area alone matches every approved city that has an area with that name. URL-encode a positive blood group such as `O+` as `O%2B`.
 
 Pagination starts at page 1 with a default limit of 20 and a maximum limit of 50. The API returns `data.donors`, `data.status`, and `data.pagination` with `page`, `limit`, `totalResults`, and `totalPages`. Results are sorted by profile creation time newest first, with descending internal profile ID breaking ties. Totals count only active donors with complete, public profiles who have reached their next eligible date under the approved cooldown policy.
 
@@ -178,7 +178,7 @@ The public React page is at `/donor-search`. It reads blood groups and approved 
 
 Use `GET /api/requests` and `GET /api/requests/:requestId` for open notices with future deadlines. The public list accepts `page` and `limit` (default 20, maximum 50) and sorts newest first by creation time, then by descending request ID. Every current notice is marked `unverified`.
 
-A signed-in requester can send `POST /api/requests` with `hospitalLocation`, `city`, `area`, `bloodGroup`, `units`, and `deadline`. Send an ISO 8601 deadline with an explicit offset or UTC marker. For example, `+05:00` represents Pakistan Standard Time. The API stores and returns the instant in UTC. A request can ask for up to 20 units with a deadline up to 60 days ahead. Enter a location name without phone numbers or email addresses. Creation uses the approved pilot city and area list.
+A signed-in requester can send `POST /api/requests` with `hospitalLocation`, `city`, `area`, `bloodGroup`, `units`, and `deadline`. Send an ISO 8601 deadline with an explicit offset or UTC marker. For example, `+05:00` represents Pakistan Standard Time. The API stores and returns the instant in UTC. A request can ask for up to 20 units with a deadline up to 60 days ahead. Enter a location name without phone numbers or email addresses. Creation uses the approved city and area list.
 
 Signed-in users can read their own notices, including terminal and expired records, at `GET /api/requests/me` and `GET /api/requests/me/:requestId`. The owner or an active admin can send `PATCH /api/requests/:requestId/status` with status `fulfilled` or `closed` on an open request. Closing removes the notice from public view and preserves the record. Fulfilled and closed notices stay terminal. The API records the authenticated actor and time with the transition and keeps that metadata private.
 
@@ -249,7 +249,7 @@ Status changes use the existing AuditLog. The latest suspension reason stays on 
 
 ## Admin emergency alerts
 
-Active admins can open **Emergency alerts** from their account page at `/admin/emergency-alerts`. Choose the configured pilot city, optionally narrow by exact blood group, and review the audience count before confirming. Sending checks the same visibility, profile completeness, active donor role, and cooldown eligibility as donor search. An unavailable approved pilot city or cooldown policy prevents sending. The pilot has no approved recipient cap in the repository.
+Active admins can open **Emergency alerts** from their account page at `/admin/emergency-alerts`. Choose one approved city, optionally narrow by exact blood group, and review the audience count before confirming. Sending checks the same visibility, profile completeness, active donor role, and cooldown eligibility as donor search. An unavailable approved city or cooldown policy prevents sending. The pilot has no approved recipient cap in the repository.
 
 - `GET /api/admin/emergency-alerts/preview?city=...&bloodGroup=...` returns the current eligible count without recipient details. The blood group is optional.
 - `POST /api/admin/emergency-alerts` validates the message and target, requires `confirm: true`, and takes a client-generated version 4 UUID as `submissionId`. Reusing it for the same submission returns the existing alert.

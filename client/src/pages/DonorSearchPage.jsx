@@ -191,7 +191,7 @@ export default function DonorSearchPage() {
                     <label className="form-label fw-semibold" htmlFor="search-city">City</label>
                     <select className="form-select" id="search-city" value={filters.city}
                       onChange={changeCity} disabled={!options.locations.length}>
-                      <option value="">{options.locations.length ? 'All pilot locations' : 'Pilot city unavailable'}</option>
+                      <option value="">{options.locations.length ? 'All cities' : 'Cities unavailable'}</option>
                       {options.locations.map(({ city: name }) => <option key={name}>{name}</option>)}
                     </select>
                   </div>

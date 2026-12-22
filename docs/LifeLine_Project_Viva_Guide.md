@@ -486,7 +486,7 @@ The [ZIP run instructions](run-the-zip.md) cover the bundled build and preview p
 
 | Item | Current state | Required next evidence |
 | --- | --- | --- |
-| Pilot city and areas | Unconfigured without approved data | Owner-approved scope and verified selectors |
+| Approved cities and areas | Unconfigured without approved data | Owner-approved scope and verified selectors |
 | Donation cooldown and reminder timing | Fail closed without approved policy | Approved interval, day boundary, confirmation policy and reminder value |
 | Medical self-check | No approved questionnaire or answer handling in this build | Qualified review and versioned content |
 | Administrator and donor provisioning | No public privilege assignment | Approved controlled server-side process |

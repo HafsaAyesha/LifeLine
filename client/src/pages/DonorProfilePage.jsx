@@ -89,7 +89,7 @@ function ProfileForm() {
         <p className="alert alert-warning" role="status">Update the location to complete your profile.</p>
       )}
       {!hasLocations && (
-        <p className="alert alert-warning" role="status">Profile locations are unavailable until the pilot city and areas are approved.</p>
+        <p className="alert alert-warning" role="status">Profile locations are unavailable until the cities and areas are approved.</p>
       )}
       {saveError && <p className="alert alert-danger" role="alert">{saveError}</p>}
       {notice && <p className="alert alert-success" role="status">{notice}</p>}

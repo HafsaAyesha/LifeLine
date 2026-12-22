@@ -1,4 +1,4 @@
-import { AuditLog, auditTargets, cooldownAction } from '../models/AuditLog.js';
+import { AuditLog, auditTargets, cooldownAction, roleGrantAction } from '../models/AuditLog.js';
 
 function policySnapshot({ enabled, policy }) {
   const { version, intervalDays, countUnconfirmed, reminderDaysAfterDonation } = policy;
@@ -6,7 +6,7 @@ function policySnapshot({ enabled, policy }) {
 }
 
 export function beginAudit({ actorId, action, resourceId, reportId, reportReason, criteria,
-  supportStatusChange, cooldownChange, settingKey, createdAt, auditId }) {
+  supportStatusChange, cooldownChange, settingKey, createdAt, auditId, operator, grantedRole }) {
   const resourceType = auditTargets[action];
   if (!Object.hasOwn(auditTargets, action)) throw new Error('Unknown administrative action.');
 
@@ -32,6 +32,10 @@ export function beginAudit({ actorId, action, resourceId, reportId, reportReason
       previousValue: cooldownChange.previousValue ? policySnapshot(cooldownChange.previousValue) : null,
       newValue: policySnapshot(cooldownChange.newValue),
     };
+  }
+  if (action === roleGrantAction) {
+    record.operator = operator;
+    record.grantedRole = grantedRole;
   }
   return AuditLog.create(record);
 }

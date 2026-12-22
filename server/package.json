@@ -9,6 +9,8 @@
   "scripts": {
     "dev": "node --watch --env-file-if-exists=.env src/server.js",
     "start": "node --env-file-if-exists=.env src/server.js",
+    "setup:local": "node src/jobs/setupLocal.js",
+    "grant:role": "node --env-file-if-exists=.env src/jobs/grantRole.js",
     "expire:requests": "node --env-file-if-exists=.env src/jobs/expireBloodRequests.js",
     "test": "node --env-file-if-exists=.env --test"
   },

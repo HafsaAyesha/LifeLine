@@ -26,6 +26,25 @@ cp -n server/.env.example server/.env
 
 The example points to the local `lifedrop` database. Edit `server/.env` if MongoDB uses a different local address or requires credentials. Keep connection strings with credentials in your local environment. The API initializes the user collection and phone uniqueness index at startup.
 
+### Local test settings and roles
+
+The example leaves the pilot city and donation cooldown empty until real values are approved, so donor profiles, blood requests and donor search stay unavailable. To try them locally with synthetic data:
+
+1. Run `npm --prefix server run setup:local`, then restart the server. It fills in a sample city (Lahore, with Gulberg and DHA) and a 90-day test cooldown in `server/.env`. It keeps any values you already set. These samples are not approved policy.
+2. Register an account in the app, then give it a role:
+
+   ```sh
+   npm --prefix server run grant:role -- 03001234567 admin
+   npm --prefix server run grant:role -- 03001234567 donor
+   ```
+
+   Creating a donor profile needs the donor role. Posting a blood request needs only a registered account. Refresh the app after granting a role.
+3. As the admin, open **Cooldown settings** at `/admin/settings/donation-cooldown` and activate the policy.
+
+Donor search lists a public donor only after they have logged a donation and its waiting period has ended. To see one locally, log a donation dated more than 90 days ago.
+
+Each grant is recorded in the AuditLog with the system user who ran it. The command refuses to run when `NODE_ENV=production`, and the server refuses to start in production with the test cooldown.
+
 `client/.env` is optional. Copy `client/.env.example` if you change the API port and need to set `API_PROXY_TARGET`. Vite forwards `/api` to Express without exposing the target as a browser environment variable.
 
 ## Run and verify
@@ -107,7 +126,7 @@ See [Account request review](docs/account-requests.md) for the current safeguard
 
 Accounts with the existing donor role can manage their profile at `/donor-profile`. The authenticated API provides `GET /api/donors/options` and `GET`, `POST`, and `PATCH /api/donors/me`. The server derives ownership from the signed-in account.
 
-Set `PILOT_LOCATIONS` to a JSON array with one approved city and its area names, in the shape `[{"city":"<approved city>","areas":["<approved area>"]}]`. The default is an empty array until those values are approved. A donor-role enablement process is also pending.
+Set `PILOT_LOCATIONS` to a JSON array with one approved city and its area names, in the shape `[{"city":"<approved city>","areas":["<approved area>"]}]`. The default is an empty array until those values are approved. For local testing, see [Local test settings and roles](#local-test-settings-and-roles). A donor-role enablement process for a live pilot is still pending.
 
 Profiles start private. The public-field allowlist contains blood group, city, and area. The server excludes private and incomplete profiles from that projection. Profile completeness only describes the profile fields. The preliminary self-check currently displays its disclaimer and an unavailable state while the reviewed policy is pending.
 
@@ -205,7 +224,7 @@ The layout checks access through `GET /api/admin/session` on entry and when open
 
 Public registration creates requester accounts. The application has no route to grant or remove admin roles, suspend or reactivate administrator accounts, or delete them. Submitting an account deletion request records the request for review and leaves the account active. These controls also prevent the last active administrator from losing access through the application.
 
-The architecture defines no first-admin bootstrap or trusted role-assignment procedure. Before deployment, the project owner should explicitly approve a one-time server-side bootstrap restricted to an authorized operator, using a verified account and no shared or default credentials. Any future process that changes administrator roles or status should keep at least one active administrator even during concurrent changes and record the actor, target, change, and outcome in the existing AuditLog. Direct database access is operational access and falls outside the web application's controls.
+For local testing, `npm --prefix server run grant:role` [makes a registered account an administrator](#local-test-settings-and-roles). It does not run in production, where no first-admin bootstrap or trusted role-assignment procedure is approved. Before deployment, the project owner should explicitly approve a one-time server-side bootstrap restricted to an authorized operator, using a verified account and no shared or default credentials. Any future process that changes administrator roles or status should keep at least one active administrator even during concurrent changes and record the actor, target, change, and outcome in the existing AuditLog. Direct database access is operational access and falls outside the web application's controls.
 
 ## Administrative user management
 

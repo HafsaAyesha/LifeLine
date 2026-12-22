@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { cooldownPolicyEnvironment } from './cooldownPolicy.js';
+import { cooldownPolicyEnvironment, localTestPolicyPrefix } from './cooldownPolicy.js';
 import { pilotLocationsSchema } from './donorOptions.js';
 
 const jwtSecret = z.string().regex(/^[0-9a-f]{64}$/i).refine((value) => {
@@ -27,6 +27,11 @@ const schema = z.object({
   }
   if (!values.JWT_SECRET) {
     context.addIssue({ code: 'custom', path: ['JWT_SECRET'], message: 'A signing secret is required.' });
+  }
+  if (values.APPROVED_DONATION_COOLDOWN?.version.startsWith(localTestPolicyPrefix)) {
+    context.addIssue({
+      code: 'custom', path: ['APPROVED_DONATION_COOLDOWN'], message: 'A reviewed cooldown policy is required.',
+    });
   }
 });
 

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const localTestPolicyPrefix = 'local-test-only-';
+
 export const approvedCooldownPolicy = z.strictObject({
   version: z.string().trim().min(1).max(80),
   intervalDays: z.number().int().positive(),

@@ -14,11 +14,13 @@ const cooldownChangeSchema = new mongoose.Schema({
 }, { _id: false });
 
 export const cooldownAction = 'setting.donationCooldown.change';
+export const roleGrantAction = 'user.role.grant';
 
 export const auditTargets = Object.freeze({
   'emergencyAlert.send': 'EmergencyAlert',
   'user.suspend': 'User',
   'user.reactivate': 'User',
+  [roleGrantAction]: 'User',
   'bloodReport.dismiss': 'BloodRequest',
   'bloodRequest.hide': 'BloodRequest',
   'bloodRequest.close': 'BloodRequest',
@@ -32,13 +34,20 @@ function isCooldownChange() {
   return this.action === cooldownAction;
 }
 
+function isRoleGrant() {
+  return this.action === roleGrantAction;
+}
+
 const alertCriteriaSchema = new mongoose.Schema({
   city: { type: String, required: true },
   bloodGroup: String,
 }, { _id: false });
 
 const auditLogSchema = new mongoose.Schema({
-  actorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
+  // Role grants run from the server command line, so they record the system user instead of an account.
+  actorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required() { return !isRoleGrant.call(this); }, immutable: true },
+  operator: { type: String, required: isRoleGrant, immutable: true },
+  grantedRole: { type: String, enum: ['admin', 'donor'], required: isRoleGrant, immutable: true },
   action: { type: String, enum: Object.keys(auditTargets), required: true, immutable: true },
   resourceType: { type: String, enum: [...new Set(Object.values(auditTargets))], required: true, immutable: true },
   resourceId: { type: mongoose.Schema.Types.ObjectId, required() { return !isCooldownChange.call(this); }, immutable: true },

@@ -34,4 +34,10 @@ export const loginSchema = z.strictObject({
   password: bcryptPassword,
 });
 
+export const temporaryPasswordSchema = z.strictObject({
+  phone: phoneSchema,
+  temporaryPassword: bcryptPassword,
+  newPassword: passwordSchema,
+});
+
 export const passwordResetRequestSchema = z.strictObject({ phone: phoneSchema });

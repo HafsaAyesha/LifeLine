@@ -8,6 +8,7 @@ import { config } from '../src/config/env.js';
 import { connectDatabase, disconnectDatabase } from '../src/config/db.js';
 import { Donation } from '../src/models/Donation.js';
 import { DonorProfile } from '../src/models/DonorProfile.js';
+import { Notification } from '../src/models/Notification.js';
 import { User } from '../src/models/User.js';
 import { pakistanDateOnly } from '../src/services/donationService.js';
 import { issueSessionToken, sessionCookieName } from '../src/utils/sessionToken.js';
@@ -71,6 +72,7 @@ test('donors can log and list only their own self-reported donations', async (t)
       { ...valid, donationDate: '2024-02-29T00:00:00Z' },
       { ...valid, donationDate: '9999-12-31' },
       { ...valid, donationDate: '0000-01-01' },
+      { ...valid, donationDate: '1949-12-31' },
       { donationDate: valid.donationDate },
       { ...valid, place: '  ' },
       { ...valid, place: 123 },
@@ -106,6 +108,46 @@ test('donors can log and list only their own self-reported donations', async (t)
     assert.equal((await call({ user: other, suffix: '/' + donation.id })).status, 404);
     assert.equal((await call({ user: owner, method: 'PATCH', body: { confirmationStatus: 'confirmed' } })).status, 404);
     assert.equal((await Donation.findById(donation.id)).confirmationStatus, 'unconfirmed');
+  });
+
+  await t.test('refuses a second donation on the same date', async () => {
+    const again = await call({ method: 'POST', user: owner, body: { ...valid, place: 'Another place' } });
+    assert.equal(again.status, 409);
+    assert.equal(again.json.errors[0].field, 'body.donationDate');
+    assert.equal(await Donation.countDocuments({ donorId: ownerProfile.id }), 1);
+  });
+
+  await t.test('lets only the owner correct or delete an unconfirmed donation', async () => {
+    const add = async (donationDate) => (await call({ method: 'POST', user: owner, body: { ...valid, donationDate } })).json.data.donation;
+    const [first, second] = [await add('2023-01-01'), await add('2023-06-01')];
+    const suffix = '/' + first.id;
+    const edit = (body, user = owner) => call({ method: 'PATCH', user, body, suffix });
+    const remove = (user = owner) => call({ method: 'DELETE', user, suffix });
+
+    assert.equal((await call({ method: 'PATCH', body: { place: 'x' }, suffix })).status, 401);
+    assert.equal((await edit({ place: 'x' }, admin)).status, 403);
+    assert.equal((await edit({ place: 'x' }, other)).status, 404);
+    assert.equal((await remove(other)).status, 404);
+    for (const body of [{}, { place: ' ' }, { donationDate: '9999-12-31' }, { confirmationStatus: 'confirmed' }]) {
+      assert.equal((await edit(body)).status, 400);
+    }
+    assert.equal((await edit({ donationDate: second.donationDate })).status, 409);
+
+    const reminder = { recipientId: owner.id, kind: 'donationCooldownReminder', donationId: first.id, policyVersion: 'x', title: 'x', message: 'x' };
+    await Notification.create(reminder);
+    assert.equal((await edit({ donationDate: first.donationDate, place: 'Corrected place' })).json.data.donation.place, 'Corrected place');
+    assert.equal(await Notification.countDocuments(), 1);
+    assert.equal((await edit({ donationDate: '2023-01-02' })).json.data.donation.donationDate, '2023-01-02');
+    assert.equal(await Notification.countDocuments(), 0);
+
+    await Donation.updateOne({ _id: first.id }, { confirmationStatus: 'confirmed' });
+    assert.equal((await edit({ place: 'x' })).status, 409);
+    assert.equal((await remove()).status, 409);
+    await Donation.updateOne({ _id: first.id }, { confirmationStatus: 'unconfirmed' });
+    assert.equal((await remove()).status, 200);
+    assert.equal((await remove()).status, 404);
+    assert.equal((await call({ method: 'DELETE', user: owner, suffix: '/' + second.id })).status, 200);
+    assert.equal(await Donation.countDocuments({ donorId: ownerProfile.id }), 1);
   });
 
   await t.test('returns recent donations first and bounds each owner-scoped history page', async () => {

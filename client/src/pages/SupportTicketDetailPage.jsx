@@ -4,12 +4,67 @@ import { getSupportTicket, respondToSupportTicket, updateSupportTicket } from '.
 import { formatPakistanDateTime } from '../utils/calendarDate.js';
 import { supportCategories, supportStatuses } from '../utils/supportTicketLabels.js';
 
-function TicketAdminActions({ ticket, onUpdate, reload }) {
-  const [confirming, setConfirming] = useState(false);
+const replyCopy = {
+  admin: {
+    label: 'Response to ticket owner', help: 'The ticket owner can read this response. Leave out private information.',
+    action: 'Send response', sent: 'Response sent to the ticket owner.',
+  },
+  owner: {
+    label: 'Your reply', help: 'Leave out passwords, OTPs, and private medical information.',
+    action: 'Send reply', sent: 'Reply sent.',
+  },
+};
+
+function TicketReplyForm({ ticket, admin, onUpdate, reload }) {
+  const { label, help, action, sent } = replyCopy[admin ? 'admin' : 'owner'];
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const submission = useRef(null);
+
+  async function submit(event) {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    setFeedback(null);
+    submission.current ??= crypto.randomUUID();
+    try {
+      const { ticket: saved, notificationRecorded } = await respondToSupportTicket(
+        ticket.id, admin, { message, submissionId: submission.current },
+      );
+      submission.current = null;
+      setMessage('');
+      setFeedback({ message: sent + (notificationRecorded === false ? ' LifeLine could not create their notification.' : '') });
+      onUpdate(saved);
+    } catch (error) {
+      setFeedback({ error: error.errors?.[0]?.message || error.message });
+      reload();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit}>
+      {feedback?.message && <p className="alert alert-success" role="status">{feedback.message}</p>}
+      {feedback?.error && <p className="alert alert-danger" role="alert">{feedback.error}</p>}
+      <fieldset disabled={saving}>
+        <label htmlFor="support-response" className="form-label">{label}</label>
+        <textarea id="support-response" className="form-control" value={message} required rows={4} maxLength={2000}
+          onChange={(event) => { submission.current = null; setMessage(event.target.value); }} aria-describedby="support-response-help" />
+        <p id="support-response-help" className="form-text">
+          {help}{!admin && ticket.status === 'closed' && ' Replying reopens this ticket.'}
+        </p>
+        <button type="submit" className="btn btn-danger" disabled={!message.trim()}>{saving ? 'Saving…' : action}</button>
+      </fieldset>
+    </form>
+  );
+}
+
+function TicketAdminActions({ ticket, onUpdate, reload }) {
+  const [confirming, setConfirming] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState(null);
   const nextStatus = ticket.status === 'open' ? 'closed' : 'open';
   const statusAction = nextStatus === 'closed' ? 'Close ticket' : 'Reopen ticket';
 
@@ -39,17 +94,6 @@ function TicketAdminActions({ ticket, onUpdate, reload }) {
     });
   }
 
-  function sendResponse(event) {
-    return save(event, async () => {
-      submission.current ??= crypto.randomUUID();
-      const result = await respondToSupportTicket(ticket.id, { message, submissionId: submission.current });
-      submission.current = null;
-      setMessage('');
-      setFeedback({ message: 'Response sent to the ticket owner.' });
-      return result;
-    });
-  }
-
   return (
     <section className="account-section mt-3">
       <h2 className="h5">Manage ticket</h2>
@@ -68,15 +112,9 @@ function TicketAdminActions({ ticket, onUpdate, reload }) {
           {statusAction}
         </button>
       )}
-      <form onSubmit={sendResponse} className="border-top pt-3">
-        <fieldset disabled={saving}>
-          <label htmlFor="support-response" className="form-label">Response to ticket owner</label>
-          <textarea id="support-response" className="form-control" value={message} required rows={4} maxLength={2000}
-            onChange={(event) => { submission.current = null; setMessage(event.target.value); }} aria-describedby="support-response-help" />
-          <p id="support-response-help" className="form-text">The ticket owner can read this response. Leave out private information.</p>
-          <button type="submit" className="btn btn-danger" disabled={!message.trim()}>{saving ? 'Saving…' : 'Send response'}</button>
-        </fieldset>
-      </form>
+      <div className="border-top pt-3">
+        <TicketReplyForm ticket={ticket} admin onUpdate={onUpdate} reload={reload} />
+      </div>
     </section>
   );
 }
@@ -133,6 +171,7 @@ function TicketDetail({ id, admin }) {
               <ul className="list-unstyled mb-0">
                 {ticket.responses.map((response, index) => (
                   <li key={index} className="border-top pt-2">
+                    <span className="fw-semibold">{response.author === 'owner' ? (admin ? 'Ticket owner' : 'You') : 'Support'}</span>{' '}
                     <time className="small text-secondary" dateTime={response.createdAt}>{formatPakistanDateTime(response.createdAt)} PKT</time>
                     <p className="text-break" style={{ whiteSpace: 'pre-wrap' }}>{response.message}</p>
                   </li>
@@ -140,6 +179,11 @@ function TicketDetail({ id, admin }) {
               </ul>
             )}
           </section>
+          {!admin && (
+            <section className="account-section mt-3" aria-label="Reply to support">
+              <TicketReplyForm ticket={ticket} onUpdate={(saved) => setResult({ ticket: saved })} reload={reload} />
+            </section>
+          )}
           {admin && <TicketAdminActions ticket={ticket} onUpdate={(saved) => setResult({ ticket: saved })} reload={reload} />}
         </>
       )}

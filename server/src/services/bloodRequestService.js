@@ -1,4 +1,4 @@
-import { BloodRequest } from '../models/BloodRequest.js';
+import { BloodRequest, maxDeadlineDays } from '../models/BloodRequest.js';
 import { RequestError } from '../utils/RequestError.js';
 import { beginAudit, findAudit, finishAudit } from './auditService.js';
 import { requireApprovedLocation } from './pilotLocationService.js';
@@ -49,8 +49,10 @@ async function findRequest(filter, own = false) {
 export async function createOwnRequest(requesterId, input) {
   const { hospitalLocation, city, area, bloodGroup, units, deadline } = input;
   requireApprovedLocation(city, area);
-  if (deadline.getTime() <= Date.now()) {
-    const message = 'The deadline must be in the future.';
+  const remaining = deadline.getTime() - Date.now();
+  if (remaining <= 0 || remaining > maxDeadlineDays * 86_400_000) {
+    const message = remaining <= 0 ? 'The deadline must be in the future.'
+      : `The deadline must be within ${maxDeadlineDays} days.`;
     throw new RequestError(400, message, [{ field: 'body.deadline', message }]);
   }
   const record = await BloodRequest.create({ requesterId, hospitalLocation, city, area, bloodGroup, units, deadline });

@@ -1,4 +1,4 @@
-import { loginUser, registerUser, serializeAccount } from '../services/authService.js';
+import { loginUser, registerUser, replaceTemporaryPassword, serializeAccount } from '../services/authService.js';
 import {
   issueSessionToken,
   sessionCookieMaxAge,
@@ -15,9 +15,8 @@ export async function register(_request, response) {
   });
 }
 
-export async function login(_request, response) {
-  const user = await loginUser(response.locals.validated.body);
-  response.cookie(sessionCookieName, issueSessionToken(user.id, user.accessVersion), {
+function startSession(response, user) {
+  response.cookie(sessionCookieName, issueSessionToken(user.id, user.accessVersion, user.sessionVersion), {
     ...sessionCookieOptions,
     maxAge: sessionCookieMaxAge,
   });
@@ -26,6 +25,14 @@ export async function login(_request, response) {
     data: { user: serializeAccount(user) },
     message: 'Signed in.',
   });
+}
+
+export async function login(_request, response) {
+  return startSession(response, await loginUser(response.locals.validated.body));
+}
+
+export async function finishPasswordReset(_request, response) {
+  return startSession(response, await replaceTemporaryPassword(response.locals.validated.body));
 }
 
 export function logout(_request, response) {

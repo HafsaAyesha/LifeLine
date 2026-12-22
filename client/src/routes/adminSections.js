@@ -4,6 +4,10 @@ export const adminSections = [
     description: 'Find accounts, review account details, and suspend or reactivate users.',
   },
   {
+    path: '/admin/account-requests', nav: 'Account requests', title: 'Account requests', action: 'Review account requests',
+    description: 'Help people who forgot their password and review account deletion requests.',
+  },
+  {
     path: '/admin/blood-reports', nav: 'Moderation', title: 'Blood request moderation', action: 'Review blood reports',
     description: 'Review reported requests and decide whether to dismiss a report, hide a request, or close it.',
   },

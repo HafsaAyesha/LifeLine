@@ -5,6 +5,8 @@ import { useAuth } from '../context/AuthContext.jsx';
 
 const emptyForm = { bloodGroup: '', city: '', area: '', units: '', hospitalLocation: '', deadline: '' };
 const maxLocationLength = 120;
+const maxUnits = 20;
+const maxDeadlineDays = 60;
 
 function NewRequestForm() {
   const navigate = useNavigate();
@@ -71,6 +73,10 @@ function NewRequestForm() {
     if (!hospitalLocation || hospitalLocation.length > maxLocationLength) {
       validation.hospitalLocation = `Enter a hospital or location name up to ${maxLocationLength} characters.`;
     }
+    if (units > maxUnits) validation.units = `Ask for ${maxUnits} units or fewer.`;
+    if (deadline.getTime() > Date.now() + maxDeadlineDays * 86_400_000) {
+      validation.deadline = `Choose a deadline within ${maxDeadlineDays} days.`;
+    }
     if (!Number.isFinite(deadline.getTime()) || deadline.getTime() <= Date.now()) {
       validation.deadline = 'Choose a future deadline in Pakistan time.';
     }
@@ -124,7 +130,7 @@ function NewRequestForm() {
           </div>
           <div className="col-sm-6">
             <label className="form-label fw-semibold" htmlFor="request-units">Units needed</label>
-            <input className="form-control" type="number" min="1" step="1" inputMode="numeric" {...bind('units')} />
+            <input className="form-control" type="number" min="1" max={maxUnits} step="1" inputMode="numeric" {...bind('units')} />
             {fieldError('units')}
           </div>
           <div className="col-12">
@@ -152,7 +158,7 @@ function NewRequestForm() {
           <div className="col-12">
             <label className="form-label fw-semibold" htmlFor="request-deadline">Deadline (Pakistan time)</label>
             <input className="form-control" type="datetime-local" {...bind('deadline', 'request-deadline-help')} />
-            <p className="form-text mb-0" id="request-deadline-help">Enter the local date and time in Pakistan, UTC+05:00.</p>
+            <p className="form-text mb-0" id="request-deadline-help">Enter the local date and time in Pakistan, UTC+05:00, up to {maxDeadlineDays} days ahead.</p>
             {fieldError('deadline')}
           </div>
         </div>

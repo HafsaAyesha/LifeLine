@@ -1,10 +1,96 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { getDonationHistory, logDonation } from '../api/api.js';
+import { deleteDonation, getDonationHistory, logDonation, updateDonation } from '../api/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatCalendarDate } from '../utils/calendarDate.js';
 
 const emptyForm = { donationDate: '', place: '' };
+
+function saveFailure(error) {
+  const issue = error.errors?.find(({ field }) => field === 'body.donationDate' || field === 'body.place');
+  return { message: issue?.message ?? error.message, field: issue?.field };
+}
+
+function DonationItem({ donation, onChanged }) {
+  const { id, donationDate, place, confirmationStatus } = donation;
+  const [mode, setMode] = useState('view');
+  const [form, setForm] = useState({ donationDate, place });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const changes = Object.fromEntries(Object.entries({ ...form, place: form.place.trim() })
+    .filter(([name, value]) => value !== donation[name]));
+
+  function open(next) {
+    setForm({ donationDate, place });
+    setError('');
+    setMode(next);
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      if (mode === 'delete') await deleteDonation(id);
+      else await updateDonation(id, changes);
+      onChanged(mode === 'delete' ? 'Donation deleted.' : 'Donation updated.');
+    } catch (failure) {
+      setError(saveFailure(failure).message);
+      setSaving(false);
+    }
+  }
+
+  const change = ({ target }) => setForm((current) => ({ ...current, [target.name]: target.value }));
+
+  return (
+    <li className="list-group-item px-0 py-3">
+      <div className="d-flex flex-wrap justify-content-between align-items-start gap-2">
+        <div className="text-break">
+          <div className="fw-semibold">{place}</div>
+          <time className="text-secondary" dateTime={donationDate}>{formatCalendarDate(donationDate)}</time>
+        </div>
+        <span className="badge rounded-pill text-bg-light">
+          {confirmationStatus === 'confirmed' ? 'Confirmed' : 'Self-reported'}
+        </span>
+      </div>
+      {confirmationStatus !== 'confirmed' && (mode === 'view' ? (
+        <div className="d-flex gap-2 mt-2">
+          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => open('edit')}
+            aria-label={`Edit donation at ${place}`}>Edit</button>
+          <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => open('delete')}
+            aria-label={`Delete donation at ${place}`}>Delete</button>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="mt-3" aria-label={mode === 'delete' ? 'Delete donation' : 'Edit donation'}>
+          <fieldset disabled={saving}>
+            {mode === 'delete' ? <p>Delete this donation? Your cooldown is recalculated from your remaining donations.</p> : (
+              <div className="row g-3 mb-3">
+                <div className="col-sm-5">
+                  <label htmlFor={`date-${id}`} className="form-label">Corrected date</label>
+                  <input id={`date-${id}`} className="form-control" type="date" name="donationDate" required
+                    value={form.donationDate} onChange={change} />
+                </div>
+                <div className="col-sm-7">
+                  <label htmlFor={`place-${id}`} className="form-label">Corrected place</label>
+                  <input id={`place-${id}`} className="form-control" name="place" required maxLength={120}
+                    value={form.place} onChange={change} />
+                </div>
+              </div>
+            )}
+            {error && <p className="alert alert-danger" role="alert">{error}</p>}
+            <div className="d-flex flex-wrap gap-2">
+              <button type="submit" className="btn btn-sm btn-danger"
+                disabled={mode === 'edit' && (!form.place.trim() || !Object.keys(changes).length)}>
+                {saving ? 'Saving…' : mode === 'delete' ? 'Confirm deletion' : 'Save correction'}
+              </button>
+              <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setMode('view')}>Cancel</button>
+            </div>
+          </fieldset>
+        </form>
+      ))}
+    </li>
+  );
+}
 
 function DonationHistory() {
   const [form, setForm] = useState(emptyForm);
@@ -56,8 +142,7 @@ function DonationHistory() {
       setNotice('Donation saved as self-reported.');
       showPage(1);
     } catch (error) {
-      const fieldMessage = error.errors?.find(({ field }) => field === 'body.donationDate' || field === 'body.place');
-      setSaveError({ message: fieldMessage?.message ?? error.message, field: fieldMessage?.field });
+      setSaveError(saveFailure(error));
     } finally {
       setSaving(false);
     }
@@ -77,11 +162,11 @@ function DonationHistory() {
 
   return (
     <>
+      {notice && <p className="alert alert-success" role="status">{notice}</p>}
       <section className="account-section mb-3" aria-labelledby="log-donation-heading">
         <h2 className="h5 mb-3" id="log-donation-heading">Log a donation</h2>
-        <p className="text-secondary">Use the date and place where you donated. Records are saved as self-reported.</p>
+        <p className="text-secondary">Use the date and place where you donated. Records are saved as self-reported, and you can correct them later.</p>
         {saveError && <p id="donation-error" className="alert alert-danger" role="alert">{saveError.message}</p>}
-        {notice && <p className="alert alert-success" role="status">{notice}</p>}
         <form onSubmit={save} aria-busy={saving}>
           <fieldset disabled={saving || !history}>
             <div className="row g-3 mb-3">
@@ -113,17 +198,12 @@ function DonationHistory() {
           ) : (
             <ul className="list-group list-group-flush">
               {history.donations.map((donation) => (
-                <li className="list-group-item px-0 py-3 d-flex flex-wrap justify-content-between align-items-start gap-2" key={donation.id}>
-                  <div className="text-break">
-                    <div className="fw-semibold">{donation.place}</div>
-                    <time className="text-secondary" dateTime={donation.donationDate}>
-                      {formatCalendarDate(donation.donationDate)}
-                    </time>
-                  </div>
-                  <span className="badge rounded-pill text-bg-light">
-                    {donation.confirmationStatus === 'confirmed' ? 'Confirmed' : 'Self-reported'}
-                  </span>
-                </li>
+                <DonationItem key={donation.id} donation={donation} onChanged={(message) => {
+                  setNotice(message);
+                  setSaveError(null);
+                  // Deleting the last record on a page leaves nothing to show there.
+                  showPage(history.donations.length === 1 ? Math.max(1, selection.page - 1) : selection.page);
+                }} />
               ))}
             </ul>
           )}

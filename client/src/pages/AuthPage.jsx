@@ -1,29 +1,34 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
-import { registerAccount, submitPasswordReset } from '../api/api.js';
+import { registerAccount, replaceTemporaryPassword, submitPasswordReset } from '../api/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+
+const emptyForm = { phone: '', email: '', password: '', newPassword: '' };
 
 const copy = {
   login: { title: 'Sign in', intro: 'Use the mobile number linked to your LifeLine account.', action: 'Sign in' },
   register: { title: 'Create an account', intro: 'Get started with a Pakistani mobile number.', action: 'Create account' },
+  choose: { title: 'Choose a new password', intro: 'Your temporary password works once. Set your own password to finish signing in.', action: 'Save and sign in' },
   reset: { title: 'Request password help', intro: 'An administrator must verify your identity offline before a reset can be arranged.', action: 'Request help' },
 };
 
 export default function AuthPage({ mode }) {
-  const { user, loading, login } = useAuth();
+  const { user, loading, login, completeSignIn } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [form, setForm] = useState({ phone: '', email: '', password: '' });
+  const [form, setForm] = useState(emptyForm);
+  const [choosingPassword, setChoosingPassword] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitted, setSubmitted] = useState(false);
-  const { title, intro, action } = copy[mode];
+  const { title, intro, action } = copy[choosingPassword ? 'choose' : mode];
 
-  const reportId = location.state?.reportRequestId;
-  const returnToReport = mode === 'login' && typeof reportId === 'string' && /^[a-f\d]{24}$/i.test(reportId);
-  const signedInPath = returnToReport ? `/requests/${reportId}` : '/account';
-  const signedInState = returnToReport ? { report: true } : undefined;
+  // Set by the page that asked for a sign-in, and kept while moving between these forms.
+  const { from, fromState } = location.state ?? {};
+  const returnState = from ? { from, fromState } : undefined;
+  const signedInPath = from ?? '/account';
+  const signedInState = fromState;
   if (!loading && user && mode !== 'reset') return <Navigate to={signedInPath} replace state={signedInState} />;
 
   function change(event) {
@@ -37,13 +42,14 @@ export default function AuthPage({ mode }) {
     setError('');
     setFieldErrors({});
 
-    const { phone, email, password } = form;
-    if (mode === 'register' && (!password.trim() || [...password].length < 12)) {
-      setFieldErrors({ password: 'Use at least 12 characters for your password.' });
+    const { phone, email, password, newPassword } = form;
+    const chosen = choosingPassword ? 'newPassword' : 'password';
+    if ((mode === 'register' || choosingPassword) && (!form[chosen].trim() || [...form[chosen]].length < 12)) {
+      setFieldErrors({ [chosen]: 'Use at least 12 characters for your password.' });
       return;
     }
-    if (mode !== 'reset' && new TextEncoder().encode(password).length > 72) {
-      setFieldErrors({ password: 'Use a password that is at most 72 UTF-8 bytes.' });
+    if (mode !== 'reset' && new TextEncoder().encode(form[chosen]).length > 72) {
+      setFieldErrors({ [chosen]: 'Use a password that is at most 72 UTF-8 bytes.' });
       return;
     }
 
@@ -51,21 +57,34 @@ export default function AuthPage({ mode }) {
     try {
       if (mode === 'register') {
         await registerAccount({ phone: phone.trim(), ...(email.trim() && { email: email.trim() }), password });
-        navigate('/login', { replace: true, state: { registered: true } });
+        navigate('/login', { replace: true, state: { ...returnState, registered: true } });
+      } else if (choosingPassword) {
+        const { user: account } = await replaceTemporaryPassword({ phone: phone.trim(), temporaryPassword: password, newPassword });
+        completeSignIn(account);
+        navigate(signedInPath, { replace: true, state: signedInState });
       } else if (mode === 'login') {
         await login({ phone: phone.trim(), password });
         navigate(signedInPath, { replace: true, state: signedInState });
       } else {
         await submitPasswordReset({ phone: phone.trim() });
         setSubmitted(true);
-        setForm({ phone: '', email: '', password: '' });
+        setForm(emptyForm);
       }
     } catch (failure) {
+      if (mode === 'login' && !choosingPassword && failure.errors?.some(({ field }) => field === 'body.newPassword')) {
+        setChoosingPassword(true);
+        return;
+      }
+      // The temporary password was used or expired, so start again from the sign-in form.
+      if (choosingPassword && failure.status === 401) {
+        setChoosingPassword(false);
+        setForm({ ...emptyForm, phone });
+      }
       setError(failure.message);
       const errors = {};
       for (const issue of failure.errors ?? []) {
         const name = issue.field?.split('.').at(-1);
-        if (['phone', 'email', 'password'].includes(name)) errors[name] = issue.message;
+        if (['phone', 'email', 'password', 'newPassword'].includes(name)) errors[name] = issue.message;
       }
       setFieldErrors(errors);
     } finally {
@@ -112,12 +131,15 @@ export default function AuthPage({ mode }) {
         <form onSubmit={submit} aria-busy={pending}>
           {error && <p className="alert alert-danger" role="alert">{error}</p>}
           <fieldset disabled={pending || (loading && mode !== 'reset')}>
-            {field('phone', 'Mobile number', {
+            {!choosingPassword && field('phone', 'Mobile number', {
               type: 'tel', autoComplete: mode === 'login' ? 'username' : 'tel', required: true,
               hint: 'Use 03…, +923…, or 00923… format.',
             })}
             {mode === 'register' && field('email', 'Email (optional)', { type: 'email', autoComplete: 'email' })}
-            {mode !== 'reset' && field('password', 'Password', {
+            {choosingPassword && field('newPassword', 'New password', {
+              type: 'password', autoComplete: 'new-password', required: true, hint: 'At least 12 characters.',
+            })}
+            {mode !== 'reset' && !choosingPassword && field('password', 'Password', {
               type: 'password', autoComplete: mode === 'register' ? 'new-password' : 'current-password',
               required: true, hint: mode === 'register' ? 'At least 12 characters.' : undefined,
             })}
@@ -130,10 +152,10 @@ export default function AuthPage({ mode }) {
       <div className="d-flex flex-wrap gap-3 mt-4">
         {mode === 'login' ? (
           <>
-            <Link to="/register">Create an account</Link>
+            <Link to="/register" state={returnState}>Create an account</Link>
             <Link to="/password-help">Forgot password?</Link>
           </>
-        ) : <Link to="/login">Back to sign in</Link>}
+        ) : <Link to="/login" state={returnState}>Back to sign in</Link>}
       </div>
     </section>
   );

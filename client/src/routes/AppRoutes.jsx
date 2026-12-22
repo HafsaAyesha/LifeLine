@@ -1,4 +1,5 @@
 import { Link, Route, Routes } from 'react-router';
+import AdminAccountRequestsPage from '../pages/AdminAccountRequestsPage.jsx';
 import AdminBloodReportDetailPage from '../pages/AdminBloodReportDetailPage.jsx';
 import AdminBloodReportsPage from '../pages/AdminBloodReportsPage.jsx';
 import AdminCooldownSettingsPage from '../pages/AdminCooldownSettingsPage.jsx';
@@ -48,6 +49,7 @@ export default function AppRoutes() {
               <Route index element={<AdminDashboardPage />} />
               <Route path="users" element={<AdminUsersPage />} />
               <Route path="users/:userId" element={<AdminUserDetailPage />} />
+              <Route path="account-requests" element={<AdminAccountRequestsPage />} />
               <Route path="blood-reports" element={<AdminBloodReportsPage />} />
               <Route path="blood-reports/:reportId" element={<AdminBloodReportDetailPage />} />
               <Route path="settings/donation-cooldown" element={<AdminCooldownSettingsPage />} />

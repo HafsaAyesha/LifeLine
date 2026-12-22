@@ -120,7 +120,14 @@ The React client provides registration at `/register`, sign-in at `/login`, an a
 - `GET /api/account/deletion-request` returns the signed-in account's pending request or `null`.
 - `POST /api/account/deletion-request` records the signed-in account's pending request and returns HTTP 202.
 
-See [Account request review](docs/account-requests.md) for the current safeguards and the decisions needed before requests can be fulfilled.
+Administrators open **Account requests** at `/admin/account-requests` to see pending requests with the account's phone number, oldest first.
+
+- `GET /api/admin/account-requests?page=1&limit=20` takes an optional `kind` of `password-reset` or `deletion`.
+- `POST /api/admin/account-requests/:requestId/temporary-password` takes `confirm: true` and returns a one-time password that lasts 24 hours. It is shown once and stored only as a hash.
+- `POST /api/admin/account-requests/:requestId/dismiss` takes `confirm: true` and closes the request without changing the account.
+- `POST /api/auth/temporary-password` accepts `phone`, `temporaryPassword` and `newPassword`, then signs the owner in. Signing in with a temporary password at `/login` leads to this step.
+
+See [Account request review](docs/account-requests.md) for the safeguards and the decisions still needed for deletion.
 
 ## Donor profiles
 
@@ -136,7 +143,7 @@ Signed-in donors with an existing profile can log and browse their own donation 
 
 The date is stored as UTC midnight to preserve the exact submitted calendar day. The API returns it as a date-only value, and dates after the current day in Pakistan are rejected. The server resolves the donor profile from the signed-in account.
 
-New records are self-reported and unconfirmed. The pilot has no approved confirmation or correction workflow, so this API provides creation and history only. Decisions about who may confirm records and how date or place corrections should be handled remain pending.
+New records are self-reported and unconfirmed. Donors can correct or delete their own unconfirmed records with `PATCH` and `DELETE /api/donations/me/:donationId`. Confirmed records cannot be changed. Each date can be logged once, and dates before 1950 are rejected. Changing a date or deleting a record also removes its reminder, and the cooldown uses the corrected history. Decisions about who may confirm records remain pending.
 
 ## Donation cooldown
 
@@ -170,7 +177,7 @@ The public React page is at `/donor-search`. It reads blood groups and approved 
 
 Use `GET /api/requests` and `GET /api/requests/:requestId` for open notices with future deadlines. The public list accepts `page` and `limit` (default 20, maximum 50) and sorts newest first by creation time, then by descending request ID. Every current notice is marked `unverified`.
 
-A signed-in requester can send `POST /api/requests` with `hospitalLocation`, `city`, `area`, `bloodGroup`, `units`, and `deadline`. Send an ISO 8601 deadline with an explicit offset or UTC marker. For example, `+05:00` represents Pakistan Standard Time. The API stores and returns the instant in UTC. Enter a location name without phone numbers or email addresses. Creation uses the approved pilot city and area list.
+A signed-in requester can send `POST /api/requests` with `hospitalLocation`, `city`, `area`, `bloodGroup`, `units`, and `deadline`. Send an ISO 8601 deadline with an explicit offset or UTC marker. For example, `+05:00` represents Pakistan Standard Time. The API stores and returns the instant in UTC. A request can ask for up to 20 units with a deadline up to 60 days ahead. Enter a location name without phone numbers or email addresses. Creation uses the approved pilot city and area list.
 
 Signed-in users can read their own notices, including terminal and expired records, at `GET /api/requests/me` and `GET /api/requests/me/:requestId`. The owner or an active admin can send `PATCH /api/requests/:requestId/status` with status `fulfilled` or `closed` on an open request. Closing removes the notice from public view and preserves the record. Fulfilled and closed notices stay terminal. The API records the authenticated actor and time with the transition and keeps that metadata private.
 
@@ -208,7 +215,7 @@ Requesters can use **Request Contact** on donor search results and track their r
 
 ## In-app notifications
 
-Open **Notifications** in the signed-in navigation to see your inbox and unread count. A new contact request creates a notification for the donor. A decision creates a notification for the requester. Links open the relevant contact page and contain no phone numbers or participant identifiers. Previously claimed cooldown reminders also appear in the inbox.
+Open **Notifications** in the signed-in navigation to see your inbox and unread count. A new contact request creates a notification for the donor. A decision creates a notification for the requester. A support reply notifies the ticket owner and links to the ticket. Links open the relevant contact page and contain no phone numbers or participant identifiers. Previously claimed cooldown reminders also appear in the inbox.
 
 - `GET /api/notifications?page=1&limit=20` lists your notifications, newest first.
 - `GET /api/notifications/unread-count` returns your unread count.
@@ -218,7 +225,7 @@ The navigation refreshes its count when you open a page or mark a notification r
 
 ## Administrator access
 
-Active administrators can open **Admin dashboard** from their account page or go directly to `/admin`. The dashboard links to Users, Moderation, Cooldown settings, Support inbox, and Emergency alerts. The admin layout displays the signed-in administrator's account ID and uses the regular sign-out flow.
+Active administrators can open **Admin dashboard** from their account page or go directly to `/admin`. The dashboard links to Users, Account requests, Moderation, Cooldown settings, Support inbox, and Emergency alerts. The admin layout displays the signed-in administrator's account ID and uses the regular sign-out flow.
 
 The layout checks access through `GET /api/admin/session` on entry and when opening another admin page. Paging and filtering within a page use its own protected API. Every route under `/api/admin` verifies the current account and role. An inactive account receives HTTP 401 and an active account without the admin role receives HTTP 403.
 
@@ -228,7 +235,7 @@ For local testing, `npm --prefix server run grant:role` [makes a registered acco
 
 ## Administrative user management
 
-Open **Users** in the administrator navigation to search by exact account ID, normalized mobile number, or email and filter by role or status. Lists are paginated. Account views display ID, roles, status, creation time, and donor profile completion where applicable. Search can match a known contact value without returning it in the response. Private fields remain outside the admin list and detail responses.
+Open **Users** in the administrator navigation to search by exact account ID, normalized mobile number, or email and filter by role or status. Lists are paginated. Account views display ID, roles, status, creation time, and donor profile completion where applicable. Search can match a known contact value without returning it in the response. Private fields remain outside the admin list and detail responses. The Account requests page shows the phone number of an account with a pending request, so an administrator can contact its owner.
 
 - `GET /api/admin/users?page=1&limit=20` takes optional `q`, `role`, and `status` filters. The maximum page size is 50.
 - `GET /api/admin/users/:userId` returns the administrative account view.
@@ -256,11 +263,12 @@ Signed-in users can open **Support tickets** from their account at `/support` to
 
 - `GET /api/support/tickets?page=1&limit=20` and `GET /api/support/tickets/:ticketId` list and read the signed-in user's own tickets.
 - `POST /api/support/tickets` accepts `category`, `subject`, and `message`. The server identifies the ticket owner from the session.
+- `POST /api/support/tickets/:ticketId/responses` lets the owner reply with a `message` and `submissionId`. A reply reopens a closed ticket. The limits are 10 replies per minute and 200 responses per ticket.
 - `GET /api/admin/support/tickets` and `GET /api/admin/support/tickets/:ticketId` serve the admin inbox at `/admin/support`. The inbox filters by category and status.
 - `PATCH /api/admin/support/tickets/:ticketId/status` accepts an open or closed `status` and `confirm: true`. A status change leaves the original ticket and responses available.
 - `POST /api/admin/support/tickets/:ticketId/responses` accepts `message` and a response `submissionId` (a version 4 UUID). Retrying with the same ID and text keeps a single response.
 
-Replies are available in the owner's ticket detail. AuditLog records the administrator, ticket reference, action, timestamp, outcome, and status transition when applicable. Audit entries omit the subject, ticket body, and response text. A retry can finalize a pending audit outcome for an update already applied to the ticket.
+Replies are available in the owner's ticket detail, and each administrator reply sends the owner one in-app notification. The inbox marks open tickets where the user replied last. AuditLog records the administrator, ticket reference, action, timestamp, outcome, and status transition when applicable. Audit entries omit the subject, ticket body, and response text. A retry can finalize a pending audit outcome for an update already applied to the ticket.
 
 ## Administrative audit trail
 

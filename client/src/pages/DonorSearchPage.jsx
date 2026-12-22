@@ -118,7 +118,7 @@ export default function DonorSearchPage() {
               <>
                 {!sessionLoading && !sessionError && !user && (
                   <p className="mb-3">
-                    <Link to="/login">Sign in</Link> or <Link to="/register">create an account</Link> to request contact.
+                    <Link to="/login" state={{ from: '/donor-search' }}>Sign in</Link> or <Link to="/register" state={{ from: '/donor-search' }}>create an account</Link> to request contact.
                   </p>
                 )}
                 <ul className="list-unstyled d-grid gap-2 mb-0">

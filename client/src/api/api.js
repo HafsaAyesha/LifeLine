@@ -50,6 +50,7 @@ export const getCurrentAccount = () => request('/auth/me');
 export const signIn = (body) => request('/auth/login', { method: 'POST', body });
 export const registerAccount = (body) => request('/auth/register', { method: 'POST', body });
 export const signOut = () => request('/auth/logout', { method: 'POST' });
+export const replaceTemporaryPassword = (body) => request('/auth/temporary-password', { method: 'POST', body });
 export const submitPasswordReset = (body) => request('/auth/password-reset-request', { method: 'POST', body });
 export const getDeletionRequest = (signal) => request('/account/deletion-request', { signal, authenticated: true });
 export const submitDeletionRequest = () => request('/account/deletion-request', {
@@ -77,6 +78,12 @@ export const getDonationHistory = (page, signal) => request(`/donations/me?page=
 });
 export const logDonation = (body) => request('/donations/me', {
   method: 'POST', body, authenticated: true,
+});
+export const updateDonation = (id, body) => request(`/donations/me/${encodeURIComponent(id)}`, {
+  method: 'PATCH', body, authenticated: true,
+});
+export const deleteDonation = (id) => request(`/donations/me/${encodeURIComponent(id)}`, {
+  method: 'DELETE', authenticated: true,
 });
 export const getBloodRequests = (page, own, signal) => request(
   `/requests${own ? '/me' : ''}?${new URLSearchParams({ page: String(page) })}`,
@@ -180,6 +187,17 @@ export const updateSupportTicket = (id, status) => request(
   `${adminSupportTickets}/${encodeURIComponent(id)}/status`,
   { method: 'PATCH', body: { status, confirm: true }, authenticated: true },
 );
-export const respondToSupportTicket = (id, body) => request(
-  `${adminSupportTickets}/${encodeURIComponent(id)}/responses`, { method: 'POST', body, authenticated: true },
+export const respondToSupportTicket = (id, admin, body) => request(
+  `${admin ? adminSupportTickets : supportTickets}/${encodeURIComponent(id)}/responses`, { method: 'POST', body, authenticated: true },
+);
+
+const accountRequests = '/admin/account-requests';
+export const getAccountRequests = (filters, signal) => request(
+  `${accountRequests}?${new URLSearchParams(filters)}`, { signal, authenticated: true },
+);
+export const issueTemporaryPassword = (id) => request(
+  `${accountRequests}/${encodeURIComponent(id)}/temporary-password`, { method: 'POST', body: { confirm: true }, authenticated: true },
+);
+export const dismissAccountRequest = (id) => request(
+  `${accountRequests}/${encodeURIComponent(id)}/dismiss`, { method: 'POST', body: { confirm: true }, authenticated: true },
 );

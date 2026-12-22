@@ -6,11 +6,15 @@ LifeLine records a pending request with an internal user ID, request type, and t
 
 A visitor supplies the mobile number used to sign in. A syntactically valid request receives the same HTTP 202 response whether an active account exists or not. An eligible account gets a pending record. The response confirms neither account existence nor message delivery.
 
-The pilot needs an approved offline identity verification procedure and a trusted admin queue before operators can fulfill requests. The eventual operator should verify the requester through that procedure, then authorize a one-time reset or a unique temporary password that forces a password change at the next login. Record who authorized the action and when without recording credentials or verification evidence in the account request. The current release records requests only.
+Administrators work through pending requests at `/admin/account-requests`. The page shows the account's phone number so the administrator can contact the owner and verify their identity offline. A live pilot still needs an approved verification procedure.
+
+After confirming the owner's identity, the administrator creates a temporary password. LifeLine shows it once, stores only its hash, and accepts it for 24 hours. Signing in with it requires a new password before a session starts. The previous password keeps working until then, so an unfinished reset does not lock anyone out. Finishing the reset ends the account's older sessions and keeps existing phone-sharing consent. The AuditLog records who issued the password and when, without the password.
+
+Administrator and suspended accounts cannot receive a temporary password here. An administrator who forgets their password needs help from whoever operates the server.
 
 ## Account deletion
 
-Only a signed-in account can request its own deletion or read its pending status. An authorized administrator must verify and review the request. Submission never suspends an account, deletes records, or changes identifiers.
+Only a signed-in account can request its own deletion or read its pending status. Administrators see the request at `/admin/account-requests`. They can dismiss it, which notifies the owner, or suspend the account from its details page. Submission never suspends an account, deletes records, or changes identifiers.
 
 The current user record is the only implemented account model containing direct identifiers. It holds the normalized phone, optional email, and password hash. The request record links to the user by ID. Future donor profiles, eligibility checks, donations, blood requests, contact requests, notifications, reports, and audit records require data review before any deletion tool is enabled.
 

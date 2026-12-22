@@ -201,3 +201,6 @@ export const issueTemporaryPassword = (id) => request(
 export const dismissAccountRequest = (id) => request(
   `${accountRequests}/${encodeURIComponent(id)}/dismiss`, { method: 'POST', body: { confirm: true }, authenticated: true },
 );
+export const deleteRequestedAccount = (id) => request(
+  `${accountRequests}/${encodeURIComponent(id)}/delete-account`, { method: 'POST', body: { confirm: true }, authenticated: true },
+);

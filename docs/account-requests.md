@@ -14,8 +14,15 @@ Administrator and suspended accounts cannot receive a temporary password here. A
 
 ## Account deletion
 
-Only a signed-in account can request its own deletion or read its pending status. Administrators see the request at `/admin/account-requests`. They can dismiss it, which notifies the owner, or suspend the account from its details page. Submission never suspends an account, deletes records, or changes identifiers.
+Only a signed-in account can request its own deletion or read its pending status. Submission never suspends an account, deletes records, or changes identifiers. Administrators see the request at `/admin/account-requests` and either dismiss it, which notifies the owner, or confirm the owner's identity offline and delete the account. Deletion is permanent. Administrator accounts cannot be deleted here.
 
-The current user record is the only implemented account model containing direct identifiers. It holds the normalized phone, optional email, and password hash. The request record links to the user by ID. Future donor profiles, eligibility checks, donations, blood requests, contact requests, notifications, reports, and audit records require data review before any deletion tool is enabled.
+| Erased | Kept, linked only to a random account ID |
+| --- | --- |
+| Phone, email, password hash and the rest of the account record | Blood requests. Open ones are closed. |
+| Donor profile and donation history | Contact request history. Pending ones are declined and phone-sharing consent is removed. |
+| Notifications and support tickets | Reports the person filed and their moderation decisions |
+| Pending account requests | AuditLog entries, including who deleted the account and when |
 
-Before enabling deletion or anonymization, approve which records have a specific retention purpose, how long they are retained, and which identifiers must be removed. The authorized process must then revoke access, remove direct identifiers and credentials from the account, check linked records and logs for identifiers, and remove or irreversibly anonymize unnecessary copies. Preserve only records covered by the approved policy and record the reviewer, decision, timestamp, and outcome without copying personal identifiers into the audit entry. Requests remain pending while this policy and the administrative process are unresolved.
+The project owner chose this split on 22 December 2026. The kept records contain no name, phone, email or profile, but free text typed into a hospital location or report explanation is kept as written. A live pilot still needs its privacy owner to approve this policy, any time limits on kept records, and how database backups are handled.
+
+Access ends before anything is erased. If deletion is interrupted, the request stays in the queue, cannot be dismissed, and running the deletion again finishes it. The phone number can be registered again afterwards.

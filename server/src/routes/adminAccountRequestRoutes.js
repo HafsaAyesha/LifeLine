@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { dismissRequest, issuePassword, listRequests } from '../controllers/adminAccountRequestController.js';
+import { deleteAccount, dismissRequest, issuePassword, listRequests } from '../controllers/adminAccountRequestController.js';
 import { validate } from '../middleware/validate.js';
 import { accountRequestConfirmation, accountRequestParams, accountRequestQuery } from '../validators/accountRequestValidators.js';
 
@@ -11,3 +11,4 @@ export const adminAccountRequestRoutes = Router();
 adminAccountRequestRoutes.get('/', validate({ params: empty, query: accountRequestQuery, body: empty.optional() }), listRequests);
 adminAccountRequestRoutes.post('/:requestId/temporary-password', action, issuePassword);
 adminAccountRequestRoutes.post('/:requestId/dismiss', action, dismissRequest);
+adminAccountRequestRoutes.post('/:requestId/delete-account', action, deleteAccount);

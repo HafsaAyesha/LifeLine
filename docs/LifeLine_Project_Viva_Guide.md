@@ -71,7 +71,7 @@ All active signed-in users can access their own notifications and support ticket
 | Feature | Main UI | API / persisted entity | Status |
 | --- | --- | --- | --- |
 | Registration, login, logout, account | AuthPage, AccountPage | auth routes / User | Implemented |
-| Password-help and deletion requests | AuthPage, AccountPage, AdminAccountRequestsPage | reset-request, deletion-request and admin/account-requests / AccountRequest | Admins issue a one-time temporary password; deletion requests are reviewed, not carried out |
+| Password-help and deletion requests | AuthPage, AccountPage, AdminAccountRequestsPage | reset-request, deletion-request and admin/account-requests / AccountRequest | Admins issue a one-time temporary password; deletion erases personal data after review |
 | Donor profile and privacy | DonorProfilePage | donors/me / DonorProfile | Available to provisioned donor accounts |
 | Preliminary self-check | DonorProfilePage | No submission API or stored answers | Unavailable pending review |
 | Donations and cooldown | DonationsPage, DonorProfilePage | donations/me, donors/me/cooldown / Donation, AppSetting | Self-reported records; calculation requires approval |
@@ -238,7 +238,7 @@ Paths in the table are relative to `/api`. Route parameters are validated where 
 | GET `/admin/session` | Checks admin access |
 | GET `/admin/users`, `/admin/users/:userId` | Admin list/filter and safe detail |
 | POST `/admin/users/:userId/suspend`, `/admin/users/:userId/reactivate` | Admin status change for permitted accounts |
-| GET `/admin/account-requests`; POST `/admin/account-requests/:requestId/temporary-password`, `/admin/account-requests/:requestId/dismiss` | Admin review of password and deletion requests |
+| GET `/admin/account-requests`; POST `/admin/account-requests/:requestId/temporary-password`, `.../delete-account`, `.../dismiss` | Admin review of password and deletion requests |
 | GET `/admin/blood-reports`, `/admin/blood-reports/:reportId`; POST `/admin/blood-reports/:reportId/decision` | Admin moderation |
 | GET, PUT `/admin/settings/donation-cooldown` | Admin read/update of approved policy value |
 | GET `/admin/emergency-alerts`, `/admin/emergency-alerts/preview`; POST `/admin/emergency-alerts`, `/admin/emergency-alerts/:alertId/retry` | Admin history, preview, send and authorized retry |

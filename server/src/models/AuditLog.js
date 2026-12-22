@@ -24,6 +24,7 @@ export const auditTargets = Object.freeze({
   'passwordReset.issue': 'User',
   'passwordReset.dismiss': 'User',
   'accountDeletion.dismiss': 'User',
+  'accountDeletion.complete': 'User',
   'bloodReport.dismiss': 'BloodRequest',
   'bloodRequest.hide': 'BloodRequest',
   'bloodRequest.close': 'BloodRequest',

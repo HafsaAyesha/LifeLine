@@ -6,7 +6,7 @@ All application audit writes pass through `server/src/services/auditService.js` 
 | --- | --- | --- |
 | Suspend or reactivate an account | `user.suspend`, `user.reactivate` | Action identifies the status change. The latest suspension reason stays on the private account record. |
 | Create a temporary password or dismiss a reset request | `passwordReset.issue`, `passwordReset.dismiss` | Account ID. The password is never recorded. |
-| Dismiss an account deletion request | `accountDeletion.dismiss` | Account ID |
+| Dismiss or complete an account deletion request | `accountDeletion.dismiss`, `accountDeletion.complete` | Account ID |
 | Dismiss a blood request report | `bloodReport.dismiss` | Report ID and its controlled reason category |
 | Hide or close a reported request | `bloodRequest.hide`, `bloodRequest.close` | Report ID and its controlled reason category. The moderator's explanation stays on the private report record. |
 | Directly close or fulfil another user's blood request as an administrator | `bloodRequest.close`, `bloodRequest.fulfill` | Request ID. An owner's ordinary status change continues to record actor and time on the request itself. |

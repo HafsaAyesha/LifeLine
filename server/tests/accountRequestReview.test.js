@@ -9,7 +9,12 @@ import { config } from '../src/config/env.js';
 import { connectDatabase, disconnectDatabase } from '../src/config/db.js';
 import { AccountRequest } from '../src/models/AccountRequest.js';
 import { AuditLog } from '../src/models/AuditLog.js';
+import { BloodRequest } from '../src/models/BloodRequest.js';
+import { ContactRequest } from '../src/models/ContactRequest.js';
+import { Donation } from '../src/models/Donation.js';
+import { DonorProfile } from '../src/models/DonorProfile.js';
 import { Notification } from '../src/models/Notification.js';
+import { SupportTicket } from '../src/models/SupportTicket.js';
 import { User } from '../src/models/User.js';
 import { issueSessionToken, sessionCookieName } from '../src/utils/sessionToken.js';
 
@@ -137,5 +142,68 @@ test('administrators can complete password resets and review deletion requests',
     const notifications = await Notification.find({ recipientId: owner.id }).lean();
     assert.deepEqual(notifications.map(({ kind }) => kind), ['accountDeletionDismissed']);
     assert.equal(await AuditLog.countDocuments({ action: 'accountDeletion.dismiss', 'outcome.status': 'complete' }), 1);
+  });
+
+  await t.test('erases a requested account, keeps anonymous history and finishes after an interruption', async (context) => {
+    const phone = '03110009705';
+    const leaver = await User.create({ phone, email: 'leaver@example.test', roles: ['donor', 'requester'], passwordHash });
+    const place = { city: 'Fixture City', area: 'Fixture Area', bloodGroup: 'O+' };
+    const [profile, keptProfile] = await DonorProfile.create([leaver, owner].map((user) => ({ userId: user.id, ...place })));
+    await Donation.create([profile, keptProfile].map(({ id }) => ({ donorId: id, donationDate: new Date('2024-01-01'), place: 'Fixture' })));
+    const notice = (requesterId, status) => ({
+      requesterId, status, ...place, hospitalLocation: 'Fixture', units: 1, deadline: new Date(Date.now() + 86_400_000),
+    });
+    const [open, fulfilled, ownersNotice] = await BloodRequest.create(
+      [notice(leaver.id, 'open'), notice(leaver.id, 'fulfilled'), notice(owner.id, 'open')],
+    );
+    const [received, sent, accepted, unrelated] = await ContactRequest.create([
+      { requesterId: owner.id, donorId: profile.id }, { requesterId: leaver.id, donorId: keptProfile.id },
+      { requesterId: owner.id, donorId: profile.id, status: 'ACCEPTED', phoneConsentedAt: new Date(), phoneConsentDigest: 'a'.repeat(64) },
+      { requesterId: otherAdmin.id, donorId: keptProfile.id },
+    ]);
+    await SupportTicket.create([leaver, owner].map((user) => ({ userId: user.id, category: 'other', subject: 'x', message: 'x' })));
+    await Notification.create({ recipientId: leaver.id, kind: 'emergencyAlert', resourceId: leaver.id, title: 'x', message: 'x' });
+    const session = (await post('/auth/login', { phone, password })).cookie;
+    const pending = await request(leaver, 'deletion');
+    await request(leaver, 'password-reset');
+
+    assert.equal((await post(`${queue}/${pending.id}/delete-account`, { confirm: true })).status, 401);
+    assert.equal((await act(pending.id, 'delete-account', otherAdmin, {})).status, 400);
+    const adminRequest = await request(admin, 'deletion');
+    assert.equal((await act(adminRequest.id, 'delete-account')).status, 409);
+    const reset = await AccountRequest.findOne({ user: leaver.id, kind: 'password-reset' });
+    assert.equal((await act(reset.id, 'delete-account')).status, 409);
+
+    const log = context.mock.method(console, 'error', () => {});
+    const failure = context.mock.method(Donation, 'deleteMany', async () => { throw new Error('Synthetic interruption'); });
+    assert.equal((await act(pending.id, 'delete-account')).status, 500);
+    failure.mock.restore();
+    log.mock.restore();
+    assert.equal((await call('/auth/me', { cookie: session })).status, 401);
+    assert.equal((await act(pending.id, 'dismiss')).status, 409, 'a started deletion cannot be dismissed');
+    assert.equal((await act(pending.id, 'delete-account')).status, 200);
+    assert.equal((await act(pending.id, 'delete-account')).status, 404);
+
+    assert.equal(await User.findById(leaver.id), null);
+    assert.equal(await AccountRequest.countDocuments({ user: leaver.id }), 0);
+    assert.equal(await DonorProfile.countDocuments(), 1);
+    assert.equal(await Donation.countDocuments(), 1);
+    assert.deepEqual((await SupportTicket.find()).map(({ userId }) => String(userId)), [owner.id]);
+    assert.equal(await Notification.countDocuments({ recipientId: leaver.id }), 0);
+    const statusOf = async (model, record) => (await model.findById(record.id)).status;
+    assert.equal(await statusOf(BloodRequest, open), 'closed');
+    assert.equal(await statusOf(BloodRequest, fulfilled), 'fulfilled');
+    assert.equal(await statusOf(BloodRequest, ownersNotice), 'open');
+    assert.equal(await statusOf(ContactRequest, received), 'DECLINED');
+    assert.equal(await statusOf(ContactRequest, sent), 'DECLINED');
+    assert.equal(await statusOf(ContactRequest, unrelated), 'PENDING');
+    assert.equal((await ContactRequest.findById(accepted.id).select('+phoneConsentDigest')).phoneConsentDigest, undefined);
+
+    const audits = await AuditLog.find({ action: 'accountDeletion.complete' }).lean();
+    assert.deepEqual(audits.map(({ outcome, resourceId }) => [outcome.status, String(resourceId)]), [['complete', leaver.id]]);
+    const collections = await mongoose.connection.db.collections();
+    const stored = JSON.stringify(await Promise.all(collections.map((collection) => collection.find().toArray())));
+    assert.ok(!stored.includes('3110009705') && !stored.includes('leaver@example.test'));
+    assert.equal((await post('/auth/register', { phone, password: newPassword })).status, 201, 'the number can register again');
   });
 });

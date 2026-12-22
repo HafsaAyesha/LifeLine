@@ -125,9 +125,10 @@ Administrators open **Account requests** at `/admin/account-requests` to see pen
 - `GET /api/admin/account-requests?page=1&limit=20` takes an optional `kind` of `password-reset` or `deletion`.
 - `POST /api/admin/account-requests/:requestId/temporary-password` takes `confirm: true` and returns a one-time password that lasts 24 hours. It is shown once and stored only as a hash.
 - `POST /api/admin/account-requests/:requestId/dismiss` takes `confirm: true` and closes the request without changing the account.
+- `POST /api/admin/account-requests/:requestId/delete-account` takes `confirm: true` and permanently erases the account that asked for deletion.
 - `POST /api/auth/temporary-password` accepts `phone`, `temporaryPassword` and `newPassword`, then signs the owner in. Signing in with a temporary password at `/login` leads to this step.
 
-See [Account request review](docs/account-requests.md) for the safeguards and the decisions still needed for deletion.
+See [Account request review](docs/account-requests.md) for the safeguards and what deletion erases or keeps.
 
 ## Donor profiles
 

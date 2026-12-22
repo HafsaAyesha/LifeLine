@@ -1,19 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { dismissAccountRequest, getAccountRequests, issueTemporaryPassword } from '../api/api.js';
+import { deleteRequestedAccount, dismissAccountRequest, getAccountRequests, issueTemporaryPassword } from '../api/api.js';
 import { accountRequestKinds } from '../utils/accountRequestLabels.js';
 import { formatPakistanDateTime } from '../utils/calendarDate.js';
 
-function unavailableReason({ kind, user }) {
-  if (kind === 'deletion') {
-    return 'LifeLine does not erase accounts yet. You can suspend the account from its details page.';
-  }
-  if (user.roles.includes('admin')) return 'Administrator passwords cannot be reset here.';
+const confirmLabels = { issue: 'Create password', delete: 'Delete permanently', dismiss: 'Confirm dismissal' };
+
+function unavailableReason({ user }) {
+  if (user.roles.includes('admin')) return 'Administrator accounts cannot be reset or deleted here.';
   return 'This account is suspended. Reactivate it before resetting the password.';
 }
 
-function AccountRequestCard({ request, onIssued, onDismissed, reload }) {
-  const { id, kind, requestedAt, user, canIssuePassword } = request;
+function AccountRequestCard({ request, onIssued, onDone, reload }) {
+  const { id, kind, requestedAt, user, canIssuePassword, canDelete } = request;
   const [action, setAction] = useState('');
   const [verified, setVerified] = useState(false);
   const [pending, setPending] = useState(false);
@@ -32,9 +31,12 @@ function AccountRequestCard({ request, onIssued, onDismissed, reload }) {
     setError('');
     try {
       if (action === 'issue') onIssued({ ...await issueTemporaryPassword(id), phone: user.phone });
-      else {
+      else if (action === 'delete') {
+        await deleteRequestedAccount(id);
+        onDone('Account deleted.');
+      } else {
         await dismissAccountRequest(id);
-        onDismissed();
+        onDone('Request dismissed.');
       }
     } catch (failure) {
       setError(failure.message);
@@ -52,7 +54,7 @@ function AccountRequestCard({ request, onIssued, onDismissed, reload }) {
         <dt className="col-sm-4">Requested</dt>
         <dd className="col-sm-8"><time dateTime={requestedAt}>{formatPakistanDateTime(requestedAt)} PKT</time></dd>
       </dl>
-      {!canIssuePassword && <p className="text-secondary">{unavailableReason(request)}</p>}
+      {!canIssuePassword && !canDelete && <p className="text-secondary">{unavailableReason(request)}</p>}
       {error && (
         <div className="alert alert-danger" role="alert">
           <p>{error}</p>
@@ -62,19 +64,26 @@ function AccountRequestCard({ request, onIssued, onDismissed, reload }) {
       {action ? (
         <form onSubmit={submit} className="border-top pt-3">
           <fieldset disabled={pending}>
-            {action === 'issue' ? (
+            {action !== 'dismiss' ? (
               <>
-                <p>LifeLine shows a temporary password once. It works for 24 hours, and the owner must choose a new password when they use it.</p>
+                {action === 'issue' ? (
+                  <p>LifeLine shows a temporary password once. It works for 24 hours, and the owner must choose a new password when they use it.</p>
+                ) : (
+                  <>
+                    <p><strong>This cannot be undone.</strong> It erases the phone number, email, password, donor profile, donations, notifications, and support tickets.</p>
+                    <p>Open blood requests are closed. Past blood requests and admin records are kept without the person’s name or number.</p>
+                  </>
+                )}
                 <div className="form-check mb-3">
                   <input className="form-check-input" type="checkbox" id={`verified-${id}`} checked={verified}
                     onChange={(event) => setVerified(event.target.checked)} />
-                  <label className="form-check-label" htmlFor={`verified-${id}`}>I contacted this person and confirmed they own this account.</label>
+                  <label className="form-check-label" htmlFor={`verified-${id}`}>I contacted this person and confirmed they own this account{action === 'delete' && ' and want it deleted'}.</label>
                 </div>
               </>
             ) : <p>Dismiss this request? The account stays as it is, and the owner can send a new request.</p>}
             <div className="d-flex flex-wrap gap-2">
-              <button type="submit" className="btn btn-danger" disabled={action === 'issue' && !verified}>
-                {pending ? 'Saving…' : action === 'issue' ? 'Create password' : 'Confirm dismissal'}
+              <button type="submit" className="btn btn-danger" disabled={action !== 'dismiss' && !verified}>
+                {pending ? 'Saving…' : confirmLabels[action]}
               </button>
               <button type="button" className="btn btn-outline-secondary" onClick={() => choose('')}>Cancel</button>
             </div>
@@ -83,6 +92,7 @@ function AccountRequestCard({ request, onIssued, onDismissed, reload }) {
       ) : (
         <div className="d-flex flex-wrap gap-2">
           {canIssuePassword && <button type="button" className="btn btn-danger" onClick={() => choose('issue')}>Create temporary password</button>}
+          {canDelete && <button type="button" className="btn btn-danger" onClick={() => choose('delete')}>Delete account</button>}
           <button type="button" className="btn btn-outline-secondary" onClick={() => choose('dismiss')}>Dismiss request</button>
         </div>
       )}
@@ -153,7 +163,7 @@ export default function AdminAccountRequestsPage() {
           {requests.map((request) => (
             <AccountRequestCard key={request.id} request={request} reload={reload}
               onIssued={(data) => { setNotice(''); setIssued(data); reload(); }}
-              onDismissed={() => { setNotice('Request dismissed.'); reload(); }} />
+              onDone={(message) => { setNotice(message); reload(); }} />
           ))}
         </ul>
       )}

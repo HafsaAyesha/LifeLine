@@ -2,7 +2,8 @@ import { AccountRequest } from '../models/AccountRequest.js';
 import { notificationKinds } from '../models/Notification.js';
 import { User } from '../models/User.js';
 import { RequestError } from '../utils/RequestError.js';
-import { beginAudit, finishAudit } from './auditService.js';
+import { deleteRequestedAccount } from './accountDeletionService.js';
+import { beginAudit, findAudit, finishAudit } from './auditService.js';
 import { createTemporaryPassword } from './authService.js';
 import { tryCreateNotification } from './notificationService.js';
 
@@ -30,6 +31,7 @@ export async function listAccountRequests({ kind, page, limit }) {
       // Operators need the number to contact the owner and verify their identity offline.
       user: { id: String(user._id), phone: user.phone, status: user.status, roles: user.roles },
       canIssuePassword: canIssuePassword(requestKind, user),
+      canDelete: requestKind === 'deletion' && !user.roles.includes('admin'),
     })),
     pagination: { page, limit, totalResults, totalPages: Math.ceil(totalResults / limit) },
   };
@@ -66,8 +68,13 @@ export async function issueTemporaryPassword(actorId, requestId) {
   return { temporaryPassword, expiresAt: fields.temporaryPasswordExpiresAt };
 }
 
+export async function completeAccountDeletion(actorId, requestId) {
+  await deleteRequestedAccount(actorId, await findRequest(requestId));
+}
+
 export async function dismissAccountRequest(actorId, requestId) {
   const request = await findRequest(requestId);
+  if (await findAudit(request._id)) throw new RequestError(409, 'Deletion of this account has already started. Delete it again to finish.');
   const audit = await claimRequest(actorId, request, dismissActions[request.kind]);
   await finishAudit(audit._id, 'complete');
   // A locked-out owner cannot read notifications, so only deletion requests send one.

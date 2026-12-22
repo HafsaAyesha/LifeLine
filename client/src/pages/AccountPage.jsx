@@ -79,7 +79,9 @@ export default function AccountPage() {
       <section className="account-section">
         <h2 className="h5 mb-2">Account deletion</h2>
         <p className="text-secondary">
-          An administrator must review your request. Your account and data stay in place when you submit it.
+          An administrator will contact you to confirm, then permanently erase your phone number, email, password, donor profile,
+          donations, notifications, and support tickets. Your past blood requests are kept without your name or number.
+          Nothing is erased until then.
         </p>
         {deletionError && <p className="alert alert-danger" role="alert">{deletionError}</p>}
         {loading ? <p role="status" className="mb-0">Checking for a pending request…</p> : deletion ? (

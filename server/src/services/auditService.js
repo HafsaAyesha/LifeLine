@@ -17,8 +17,8 @@ export function beginAudit({ actorId, action, resourceId, reportId, reportReason
     record.reportId = reportId;
     record.reportReason = reportReason;
   }
+  if (auditId) record._id = auditId;
   if (action === 'emergencyAlert.send') {
-    record._id = auditId;
     record.criteria = { city: criteria.city, bloodGroup: criteria.bloodGroup };
   }
   if (action === 'supportTicket.status') {

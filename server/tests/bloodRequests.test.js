@@ -75,7 +75,8 @@ test('blood requests validate input and protect public visibility, ownership, an
 
   await t.test('rejects invalid deadlines, text, units, location, and forged identity or verification', async () => {
     for (const invalid of [
-      { units: 0 }, { units: -1 }, { units: 1.5 }, { units: '2' }, { units: Number.MAX_SAFE_INTEGER + 1 },
+      { units: 0 }, { units: -1 }, { units: 1.5 }, { units: '2' }, { units: Number.MAX_SAFE_INTEGER + 1 }, { units: 21 },
+      { deadline: new Date(Date.now() + 61 * 86_400_000).toISOString() },
       { bloodGroup: 'Z+' }, { city: 'Other Fixture City' }, { area: 'Other Fixture Area' },
       { hospitalLocation: '   ' }, { hospitalLocation: 'x'.repeat(121) }, { hospitalLocation: null },
       { hospitalLocation: 'Fixture Hospital synthetic@example.test' }, { hospitalLocation: 'Fixture Hospital 03110009001' },

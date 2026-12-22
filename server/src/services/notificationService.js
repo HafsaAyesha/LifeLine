@@ -23,13 +23,23 @@ const templates = {
     message: 'A donor declined your contact request.',
     href: '/contact-requests/sent',
   },
+  [notificationKinds.supportReply]: {
+    title: 'New support reply',
+    message: 'An administrator replied to your support ticket.',
+    href: '/support',
+  },
+  [notificationKinds.deletionDismissed]: {
+    title: 'Deletion request closed',
+    message: 'An administrator closed your account deletion request without deleting your account. Open a support ticket if you have questions.',
+    href: '/account',
+  },
 };
 
-function notificationRecord({ recipientId, kind, resourceId, donationId, policyVersion, message }) {
+function notificationRecord({ recipientId, kind, resourceId, linkId, donationId, policyVersion, message }) {
   const template = templates[kind];
   if (!template) throw new Error('Unsupported notification kind.');
   return {
-    recipientId, kind, resourceId, donationId, policyVersion,
+    recipientId, kind, resourceId, linkId, donationId, policyVersion,
     title: template.title, message: template.message ?? message,
   };
 }
@@ -43,6 +53,21 @@ export async function createNotification(input) {
       && (error.keyPattern?.resourceId || error.keyPattern?.policyVersion)) return false;
     throw error;
   }
+}
+
+// The action that triggers a notification is already saved, so a failed notification is reported, not thrown.
+export async function tryCreateNotification(input) {
+  try {
+    await createNotification(input);
+    return true;
+  } catch {
+    console.error('Could not record an in-app notification.');
+    return false;
+  }
+}
+
+export function removeDonationReminders(recipientId, donationId) {
+  return Notification.deleteMany({ recipientId, kind: notificationKinds.cooldownReminder, donationId });
 }
 
 export function countEmergencyAlertNotifications(resourceId) {
@@ -64,14 +89,14 @@ export async function writeEmergencyAlertBatch(resourceId, message, recipientIds
   }
 }
 
-const publicFields = 'kind title message readAt createdAt';
+const publicFields = 'kind title message linkId readAt createdAt';
 
 function serializeNotification(notification) {
-  const { id, kind, title, message, readAt, createdAt } = notification;
+  const { id, kind, title, message, linkId, readAt, createdAt } = notification;
   const template = templates[kind];
   return {
     id, kind, title: title ?? template.title, message: message ?? template.message,
-    href: template.href, readAt: readAt ?? null, createdAt,
+    href: linkId ? `${template.href}/${linkId}` : template.href, readAt: readAt ?? null, createdAt,
   };
 }
 

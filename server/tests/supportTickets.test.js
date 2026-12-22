@@ -7,6 +7,7 @@ import { app } from '../src/app.js';
 import { connectDatabase, disconnectDatabase } from '../src/config/db.js';
 import { config } from '../src/config/env.js';
 import { AuditLog } from '../src/models/AuditLog.js';
+import { Notification } from '../src/models/Notification.js';
 import { SupportTicket } from '../src/models/SupportTicket.js';
 import { User } from '../src/models/User.js';
 import { issueSessionToken, sessionCookieName } from '../src/utils/sessionToken.js';
@@ -25,7 +26,7 @@ test('support tickets remain private and administrators can reply and audit stat
     }
   });
   await once(server, 'listening');
-  await Promise.all([User.createIndexes(), SupportTicket.createIndexes()]);
+  await Promise.all([User.createIndexes(), SupportTicket.createIndexes(), Notification.createIndexes()]);
   const passwordHash = '$2b$12$' + 'A'.repeat(53);
   const [owner, other, admin, suspended] = await User.create([
     { phone: '03110009951', email: 'owner-fixture@example.test', roles: ['donor', 'requester'] },
@@ -120,7 +121,8 @@ test('support tickets remain private and administrators can reply and audit stat
     assert.equal((await call(tickets + '/' + ticketId, { user: other })).status, 404);
     const ticket = (await call(tickets + '/' + ticketId, { user: owner })).json.data.ticket;
     assert.equal(ticket.status, 'closed');
-    assert.deepEqual(Object.keys(ticket.responses[0]).sort(), ['createdAt', 'message']);
+    assert.deepEqual(Object.keys(ticket.responses[0]).sort(), ['author', 'createdAt', 'message']);
+    assert.equal(ticket.responses[0].author, 'admin');
     assert.equal(ticket.responses[0].message, reply.message);
     assert.ok(!JSON.stringify(ticket).includes(admin.id));
     const entries = await AuditLog.find({ resourceId: ticketId }).sort({ _id: 1 }).lean();
@@ -148,6 +150,45 @@ test('support tickets remain private and administrators can reply and audit stat
     assert.ok(audit.every(({ outcome }) => outcome.status === 'complete'));
     assert.ok(!JSON.stringify(log.mock.calls.map(({ arguments: args }) => args)).includes(alt.message));
     assert.equal((await changeStatus(admin, { status: 'open', confirm: true })).json.data.ticket.status, 'open');
+  });
+
+  await t.test('notifies the owner once per reply and links to the ticket', async () => {
+    const inboxOf = async (user) => (await call('/notifications', { user })).json.data.notifications;
+    const notifications = await inboxOf(owner);
+    assert.equal(notifications.length, 2);
+    for (const notification of notifications) {
+      assert.equal(notification.kind, 'supportReply');
+      assert.equal(notification.href, '/support/' + ticketId);
+      assert.ok(!JSON.stringify(notification).includes(reply.message));
+    }
+    assert.deepEqual(await inboxOf(other), []);
+  });
+
+  await t.test('lets only the owner reply, once per submission, and reopens a closed ticket', async () => {
+    const answer = { message: 'Synthetic owner answer', submissionId: randomUUID() };
+    const path = `${tickets}/${ticketId}/responses`;
+    const send = (user, body = answer) => call(path, { user, method: 'POST', body });
+    assert.equal((await send()).status, 401);
+    assert.equal((await send(other)).status, 404);
+    assert.equal((await send(owner, { ...answer, author: 'admin' })).status, 400);
+    assert.equal((await send(owner, { ...answer, message: ' ' })).status, 400);
+    assert.equal((await changeStatus(admin, { status: 'closed', confirm: true })).status, 200);
+
+    const sent = (await send(owner)).json.data.ticket;
+    assert.equal(sent.status, 'open');
+    assert.equal(sent.lastReplyBy, 'owner');
+    assert.deepEqual([sent.responses.at(-1).author, sent.responses.at(-1).message], ['owner', answer.message]);
+    assert.equal(sent.userId, undefined);
+    assert.equal((await send(owner)).json.data.ticket.responses.length, 3);
+    assert.equal((await send(owner, { ...answer, message: 'Changed' })).status, 409);
+
+    const [listed] = (await call(inbox + '?category=technical&status=open', { user: admin })).json.data.tickets;
+    assert.equal(listed.lastReplyBy, 'owner');
+    const next = await respond(admin, { message: 'Synthetic follow-up', submissionId: randomUUID() });
+    assert.equal(next.json.data.notificationRecorded, true);
+    assert.equal(next.json.data.ticket.lastReplyBy, 'admin');
+    await SupportTicket.updateOne({ _id: ticketId }, { responses: Array.from({ length: 200 }, () => ({ ...answer, createdAt: new Date() })) });
+    assert.equal((await send(owner, { ...answer, submissionId: randomUUID() })).status, 409);
   });
 
   await t.test('limits support submissions per signed-in account', async () => {

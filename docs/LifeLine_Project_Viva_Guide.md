@@ -71,7 +71,7 @@ All active signed-in users can access their own notifications and support ticket
 | Feature | Main UI | API / persisted entity | Status |
 | --- | --- | --- | --- |
 | Registration, login, logout, account | AuthPage, AccountPage | auth routes / User | Implemented |
-| Password-help and deletion requests | AuthPage, AccountPage | reset-request and deletion-request / AccountRequest | Requests recorded for manual follow-up |
+| Password-help and deletion requests | AuthPage, AccountPage, AdminAccountRequestsPage | reset-request, deletion-request and admin/account-requests / AccountRequest | Admins issue a one-time temporary password; deletion erases personal data after review |
 | Donor profile and privacy | DonorProfilePage | donors/me / DonorProfile | Available to provisioned donor accounts |
 | Preliminary self-check | DonorProfilePage | No submission API or stored answers | Unavailable pending review |
 | Donations and cooldown | DonationsPage, DonorProfilePage | donations/me, donors/me/cooldown / Donation, AppSetting | Self-reported records; calculation requires approval |
@@ -177,14 +177,14 @@ LifeLine/
 | --- | --- | --- | --- |
 | User | Normalized phone, bcrypt hash, controlled roles and status | Unique phone | Hash and access version excluded by default; admin response uses an allowlist |
 | DonorProfile | One User; controlled blood group and visibility, location | Unique user and partial public sort index | Private by default; search maps a limited subset |
-| Donation | DonorProfile; date, place and confirmation status | Donor and date | Owner history; creation is unconfirmed |
+| Donation | DonorProfile; date, place and confirmation status | Donor and date | Owner history; owners can correct or delete unconfirmed records |
 | AppSetting | Donation cooldown key and stored change history | Single key as document ID | Admin writes; history and audit pointer are internal |
 | BloodRequest | Requester User; deadline, units, status, unverified state | Status/sort, status/hidden/deadline, requester/sort | Hidden/actor metadata remains internal |
 | AbuseReport | BloodRequest and reporter User; enumerated reason and status | One open report per reporter/request; sortable status | Reporter identity stays private |
 | ContactRequest | Requester User, DonorProfile and optional BloodRequest; enumerated state | Partial unique pending combination; inbox and sent indexes | Consent timestamp and keyed digest are private |
 | Notification | Recipient User; controlled kind, read timestamp and resource reference | Recipient/date, recipient/unread; unique deduplication keys | Safe content and owner access |
 | EmergencyAlert | Sender User; target, UUID and processing outcome | Unique sender/submission and creation sort | History is admin-only; recipient identities omitted |
-| AccountRequest | User and password-reset/deletion kind | Unique user/kind | Manual-review request; no reset token |
+| AccountRequest | User and password-reset/deletion kind | Unique user/kind | Removed once handled; the temporary password hash is on User |
 | SupportTicket | User; controlled category/status, bounded text and embedded replies | Owner/sort and admin creation sort | Owner and admin access; response bodies kept out of audit |
 | AuditLog | Actor User, typed target and constrained action/outcome | Document ID | No ordinary API; allowlisted metadata |
 
@@ -218,12 +218,13 @@ Paths in the table are relative to `/api`. Route parameters are validated where 
 | GET `/health` | Public connectivity check |
 | POST `/auth/register`, `/auth/login` | Public registration or authentication |
 | POST `/auth/password-reset-request`, `/auth/logout` | Record help request or clear session cookie |
+| POST `/auth/temporary-password` | Replace a temporary password and sign in |
 | GET `/auth/me` | Current active user |
 | GET, POST `/account/deletion-request` | Current user's review request |
 | GET `/donors/search`, `/donors/search/options` | Public filtered results and filters |
 | GET `/donors/options`; GET, POST, PATCH `/donors/me` | Donor-only options, own profile read/create/edit |
 | GET `/donors/me/cooldown`; POST `/donors/me/cooldown-reminder/claim` | Own cooldown and eligible reminder |
-| GET, POST `/donations/me` | Donor's own history and record creation |
+| GET, POST `/donations/me`; PATCH, DELETE `/donations/me/:donationId` | Donor's own history, creation, and correction of unconfirmed records |
 | GET `/requests`, `/requests/:requestId` | Public, open, visible and unexpired notices |
 | POST `/requests` | Requester creates a notice |
 | GET `/requests/me`, `/requests/me/:requestId` | Owner's notices and detail |
@@ -233,10 +234,11 @@ Paths in the table are relative to `/api`. Route parameters are validated where 
 | GET `/contact-requests/inbox`; PATCH `/contact-requests/:contactId/decision` | Donor's inbox and recipient-only decision |
 | GET `/contact-requests/:contactId/contact` | Intended requester, accepted phone consent and current conditions |
 | GET `/notifications`, `/notifications/unread-count`; PATCH `/notifications/:notificationId/read` | Own inbox, count and mark read |
-| GET, POST `/support/tickets`; GET `/support/tickets/:ticketId` | Authenticated user's own tickets, creation and detail |
+| GET, POST `/support/tickets`; GET `/support/tickets/:ticketId`; POST `/support/tickets/:ticketId/responses` | Authenticated user's own tickets, creation, detail and replies |
 | GET `/admin/session` | Checks admin access |
 | GET `/admin/users`, `/admin/users/:userId` | Admin list/filter and safe detail |
 | POST `/admin/users/:userId/suspend`, `/admin/users/:userId/reactivate` | Admin status change for permitted accounts |
+| GET `/admin/account-requests`; POST `/admin/account-requests/:requestId/temporary-password`, `.../delete-account`, `.../dismiss` | Admin review of password and deletion requests |
 | GET `/admin/blood-reports`, `/admin/blood-reports/:reportId`; POST `/admin/blood-reports/:reportId/decision` | Admin moderation |
 | GET, PUT `/admin/settings/donation-cooldown` | Admin read/update of approved policy value |
 | GET `/admin/emergency-alerts`, `/admin/emergency-alerts/preview`; POST `/admin/emergency-alerts`, `/admin/emergency-alerts/:alertId/retry` | Admin history, preview, send and authorized retry |
@@ -373,7 +375,9 @@ flowchart LR
     A[User creates ticket] --> B[Private admin inbox]
     B --> C[Admin changes status or replies]
     C --> D[Audit metadata and outcome]
-    C --> E[Owner reads status and reply]
+    C --> E[Owner is notified and reads the reply]
+    E --> F[Owner replies on the ticket]
+    F --> B
 ```
 
 ### K. PWA installation

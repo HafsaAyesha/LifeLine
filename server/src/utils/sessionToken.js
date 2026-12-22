@@ -15,8 +15,8 @@ export const sessionCookieOptions = {
 };
 export const sessionCookieMaxAge = sessionLifetimeSeconds * 1000;
 
-export function issueSessionToken(userId, accessVersion = 0) {
-  return jwt.sign(accessVersion === 0 ? {} : { accessVersion }, signingKey, {
+export function issueSessionToken(userId, accessVersion = 0, sessionVersion = 0) {
+  return jwt.sign({ ...(accessVersion && { accessVersion }), ...(sessionVersion && { sessionVersion }) }, signingKey, {
     ...claims,
     subject: userId,
     algorithm: 'HS256',
@@ -30,8 +30,10 @@ export function verifySessionToken(token) {
   try {
     const payload = jwt.verify(token, signingKey, { ...claims, algorithms: ['HS256'] });
     if (Number.isInteger(payload?.exp) && typeof payload.sub === 'string' && /^[a-f0-9]{24}$/.test(payload.sub)) {
-      const accessVersion = payload.accessVersion === undefined ? 0 : payload.accessVersion;
-      if (Number.isSafeInteger(accessVersion) && accessVersion >= 0) return { userId: payload.sub, accessVersion };
+      const { accessVersion = 0, sessionVersion = 0 } = payload;
+      if ([accessVersion, sessionVersion].every((version) => Number.isSafeInteger(version) && version >= 0)) {
+        return { userId: payload.sub, accessVersion, sessionVersion };
+      }
     }
   } catch (error) {
     if (!(error instanceof jwt.JsonWebTokenError)) throw error;

@@ -36,10 +36,14 @@ export function AuthProvider({ children }) {
     setAttempt((current) => current + 1);
   }
 
-  async function login(credentials) {
-    const { user: account } = await signIn(credentials);
+  function completeSignIn(account) {
     setSession({ user: account, signedOut: false });
     setError('');
+  }
+
+  async function login(credentials) {
+    const { user: account } = await signIn(credentials);
+    completeSignIn(account);
   }
 
   async function logout() {
@@ -48,7 +52,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ ...session, loading, error, retry, login, logout }}>
+    <AuthContext.Provider value={{ ...session, loading, error, retry, login, completeSignIn, logout }}>
       {children}
     </AuthContext.Provider>
   );

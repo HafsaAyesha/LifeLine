@@ -1,7 +1,8 @@
-import { Navigate, Outlet } from 'react-router';
+import { Navigate, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function RequireAuth() {
+  const { pathname, search } = useLocation();
   const { user, loading, error, retry, signedOut } = useAuth();
 
   if (loading) return <p role="status">Checking your session…</p>;
@@ -14,5 +15,5 @@ export default function RequireAuth() {
       </div>
     );
   }
-  return user ? <Outlet /> : <Navigate to="/login" replace state={{ signedOut }} />;
+  return user ? <Outlet /> : <Navigate to="/login" replace state={signedOut ? { signedOut } : { from: pathname + search }} />;
 }

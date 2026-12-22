@@ -6,12 +6,23 @@ LifeLine records a pending request with an internal user ID, request type, and t
 
 A visitor supplies the mobile number used to sign in. A syntactically valid request receives the same HTTP 202 response whether an active account exists or not. An eligible account gets a pending record. The response confirms neither account existence nor message delivery.
 
-The pilot needs an approved offline identity verification procedure and a trusted admin queue before operators can fulfill requests. The eventual operator should verify the requester through that procedure, then authorize a one-time reset or a unique temporary password that forces a password change at the next login. Record who authorized the action and when without recording credentials or verification evidence in the account request. The current release records requests only.
+Administrators work through pending requests at `/admin/account-requests`. The page shows the account's phone number so the administrator can contact the owner and verify their identity offline. A live pilot still needs an approved verification procedure.
+
+After confirming the owner's identity, the administrator creates a temporary password. LifeLine shows it once, stores only its hash, and accepts it for 24 hours. Signing in with it requires a new password before a session starts. The previous password keeps working until then, so an unfinished reset does not lock anyone out. Finishing the reset ends the account's older sessions and keeps existing phone-sharing consent. The AuditLog records who issued the password and when, without the password.
+
+Administrator and suspended accounts cannot receive a temporary password here. An administrator who forgets their password needs help from whoever operates the server.
 
 ## Account deletion
 
-Only a signed-in account can request its own deletion or read its pending status. An authorized administrator must verify and review the request. Submission never suspends an account, deletes records, or changes identifiers.
+Only a signed-in account can request its own deletion or read its pending status. Submission never suspends an account, deletes records, or changes identifiers. Administrators see the request at `/admin/account-requests` and either dismiss it, which notifies the owner, or confirm the owner's identity offline and delete the account. Deletion is permanent. Administrator accounts cannot be deleted here.
 
-The current user record is the only implemented account model containing direct identifiers. It holds the normalized phone, optional email, and password hash. The request record links to the user by ID. Future donor profiles, eligibility checks, donations, blood requests, contact requests, notifications, reports, and audit records require data review before any deletion tool is enabled.
+| Erased | Kept, linked only to a random account ID |
+| --- | --- |
+| Phone, email, password hash and the rest of the account record | Blood requests. Open ones are closed. |
+| Donor profile and donation history | Contact request history. Pending ones are declined and phone-sharing consent is removed. |
+| Notifications and support tickets | Reports the person filed and their moderation decisions |
+| Pending account requests | AuditLog entries, including who deleted the account and when |
 
-Before enabling deletion or anonymization, approve which records have a specific retention purpose, how long they are retained, and which identifiers must be removed. The authorized process must then revoke access, remove direct identifiers and credentials from the account, check linked records and logs for identifiers, and remove or irreversibly anonymize unnecessary copies. Preserve only records covered by the approved policy and record the reviewer, decision, timestamp, and outcome without copying personal identifiers into the audit entry. Requests remain pending while this policy and the administrative process are unresolved.
+The project owner chose this split on 22 December 2026. The kept records contain no name, phone, email or profile, but free text typed into a hospital location or report explanation is kept as written. A live pilot still needs its privacy owner to approve this policy, any time limits on kept records, and how database backups are handled.
+
+Access ends before anything is erased. If deletion is interrupted, the request stays in the queue, cannot be dismissed, and running the deletion again finishes it. The phone number can be registered again afterwards.

@@ -79,6 +79,9 @@ export default function SupportTicketsPage({ admin = false }) {
           {tickets.map((ticket) => (
             <li key={ticket.id} className="account-section">
               <h2 className="h5 text-break"><Link to={{ pathname: ticket.id, search: params.toString() }}>{ticket.subject}</Link></h2>
+              {ticket.status === 'open' && ticket.lastReplyBy === (admin ? 'owner' : 'admin') && (
+                <p className="mb-2"><span className="badge text-bg-warning">{admin ? 'User replied' : 'Support replied'}</span></p>
+              )}
               <p className="mb-0">{supportCategories[ticket.category]} · {supportStatuses[ticket.status]} · Updated{' '}
                 <time dateTime={ticket.updatedAt}>{formatPakistanDateTime(ticket.updatedAt)} PKT</time>
               </p>

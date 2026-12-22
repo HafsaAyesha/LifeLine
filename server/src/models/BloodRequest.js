@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import { bloodGroups } from '../config/donorOptions.js';
 
 export const hospitalLocationMaxLength = 120;
+export const maxBloodUnits = 20;
+export const maxDeadlineDays = 60;
 export const manualBloodRequestStatuses = ['fulfilled', 'closed'];
 export const bloodRequestStatuses = ['open', ...manualBloodRequestStatuses, 'expired'];
 

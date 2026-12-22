@@ -10,21 +10,15 @@ import { findActiveAccount } from './authService.js';
 import { findOwnOpenPublicRequest } from './bloodRequestService.js';
 import { findOwnProfile } from './donorProfileService.js';
 import { findSearchableDonor } from './donorSearchService.js';
-import { createNotification } from './notificationService.js';
+import { tryCreateNotification } from './notificationService.js';
 
 function serializeContact(contact) {
   const { id, requestId, status, createdAt, decidedAt } = contact;
   return { id, requestId: requestId ? String(requestId) : null, status, createdAt, decidedAt: decidedAt ?? null };
 }
 
-async function recordContactNotification(recipientId, kind, contact) {
-  try {
-    await createNotification({ recipientId, kind, resourceId: contact._id });
-    return true;
-  } catch {
-    console.error('Could not record an in-app contact notification.');
-    return false;
-  }
+function recordContactNotification(recipientId, kind, contact) {
+  return tryCreateNotification({ recipientId, kind, resourceId: contact._id });
 }
 
 function phoneConsentDigest(contactId, donor, requester) {
@@ -51,12 +45,12 @@ function findContactRequester(userId) {
   return findActiveAccount(userId).select('_id +accessVersion');
 }
 
-async function requireRelevantRequest(requesterId, requestId, bloodGroup) {
+async function requireRelevantRequest(requesterId, requestId, bloodGroup, message) {
   if (!requestId) return;
 
   const request = await findOwnOpenPublicRequest(requesterId, requestId);
   if (!request || request.bloodGroup !== bloodGroup) {
-    throw new RequestError(404, 'A matching open blood request owned by the requester is required for this link.');
+    throw new RequestError(404, message);
   }
 }
 
@@ -66,7 +60,8 @@ export async function createContactRequest(requesterId, { contactRef, requestId 
   if (!donor) throw new RequestError(404, 'This donor is unavailable for contact.');
   if (String(donor.userId) === requesterId) throw new RequestError(400, 'You cannot send a contact request to yourself.');
 
-  await requireRelevantRequest(requesterId, requestId, donor.bloodGroup);
+  await requireRelevantRequest(requesterId, requestId, donor.bloodGroup,
+    'That blood request is no longer open or needs a different blood group. Choose another one, or send without a link.');
   try {
     const contact = await ContactRequest.create({ requesterId, donorId: donor._id, requestId });
     const notificationRecorded = await recordContactNotification(donor.userId, notificationKinds.contactReceived, contact);
@@ -112,7 +107,8 @@ export async function decideContactRequest(userId, contactId, decision) {
   const update = { status: decision.status, decidedAt };
   if (decision.status === 'ACCEPTED') {
     if (decision.consentToSharePhone !== true) throw new RequestError(400, 'Phone sharing requires explicit consent.');
-    await requireRelevantRequest(contact.requesterId, contact.requestId, profile.bloodGroup);
+    await requireRelevantRequest(contact.requesterId, contact.requestId, profile.bloodGroup,
+      'The linked blood request is no longer open or no longer matches your blood group. Your phone number was not shared. You can decline this contact request.');
     const [donor, requester] = await Promise.all([findActiveDonorPhone(userId), findContactRequester(contact.requesterId)]);
     if (!donor?.phone || !requester) throw new RequestError(404, 'Donor contact is unavailable.');
     update.phoneConsentedAt = decidedAt;
@@ -141,7 +137,7 @@ export async function retrieveConsentedPhone(requesterId, contactId) {
 
   const [donor, requester] = await Promise.all([findActiveDonorPhone(profile.userId), findContactRequester(requesterId)]);
   if (!phoneConsentMatches(contact, donor, requester)) throw contactUnavailable();
-  await requireRelevantRequest(requesterId, contact.requestId, profile.bloodGroup);
+  await requireRelevantRequest(requesterId, contact.requestId, profile.bloodGroup, 'Consented contact details are unavailable.');
 
   return { phone: donor.phone };
 }

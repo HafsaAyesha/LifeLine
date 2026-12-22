@@ -6,6 +6,8 @@ export const notificationKinds = {
   contactAccepted: 'contactRequestAccepted',
   contactDeclined: 'contactRequestDeclined',
   emergencyAlert: 'emergencyAlert',
+  supportReply: 'supportReply',
+  deletionDismissed: 'accountDeletionDismissed',
 };
 
 export const legacyReminderIndex = 'recipientId_1_kind_1_donationId_1_policyVersion_1';
@@ -22,6 +24,7 @@ const notificationSchema = new mongoose.Schema({
   title: { type: String, required: true, maxlength: 80 },
   message: { type: String, required: true, maxlength: notificationMessageMaxLength },
   resourceId: { type: mongoose.Schema.Types.ObjectId, required() { return !isCooldownReminder.call(this); } },
+  linkId: { type: mongoose.Schema.Types.ObjectId },
   donationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Donation', required: isCooldownReminder },
   policyVersion: { type: String, required: isCooldownReminder },
   readAt: { type: Date, default: null },

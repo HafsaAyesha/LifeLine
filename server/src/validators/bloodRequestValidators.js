@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { bloodGroups, locationName } from '../config/donorOptions.js';
-import { hospitalLocationMaxLength, manualBloodRequestStatuses } from '../models/BloodRequest.js';
+import { hospitalLocationMaxLength, maxBloodUnits, manualBloodRequestStatuses } from '../models/BloodRequest.js';
 import { containsContactDetails } from './publicText.js';
 import { pageLimitParameter, pageParameter } from './pagination.js';
 
@@ -15,7 +15,7 @@ export const bloodRequestInput = z.strictObject({
   city: locationName,
   area: locationName,
   bloodGroup: z.enum(bloodGroups),
-  units: z.number().int().positive(),
+  units: z.number().int().positive().max(maxBloodUnits, `Ask for ${maxBloodUnits} units or fewer.`),
   deadline: z.iso.datetime({ offset: true, error: 'Enter a date and time with a timezone.' })
     .transform((value) => new Date(value)).pipe(z.date()),
 });

@@ -33,7 +33,7 @@ export default function BloodRequestReportForm({ requestId, initiallyOpen }) {
     <section className="account-section my-3" aria-labelledby="report-request-heading">
       <h2 className="h5" id="report-request-heading">Report blood request</h2>
       {submitted ? <p className="mb-0" role="status">Report submitted.</p> : !user ? (
-        <Link to="/login" state={{ reportRequestId: requestId }}>Sign in to report this request</Link>
+        <Link to="/login" state={{ from: `/requests/${requestId}`, fromState: { report: true } }}>Sign in to report this request</Link>
       ) : !open ? (
         <button type="button" className="btn btn-outline-secondary" onClick={() => setOpen(true)}>Report request</button>
       ) : (

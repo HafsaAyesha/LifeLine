@@ -1,6 +1,7 @@
 import { Donation } from '../models/Donation.js';
 import { RequestError } from '../utils/RequestError.js';
 import { findOwnProfile } from './donorProfileService.js';
+import { removeDonationReminders } from './notificationService.js';
 
 const pageSize = 20;
 const pakistanCalendar = new Intl.DateTimeFormat('en-PK', {
@@ -32,20 +33,64 @@ function serializeDonation(record) {
   };
 }
 
+function dateError(status, message) {
+  return new RequestError(status, message, [{ field: 'body.donationDate', message }]);
+}
+
+// UTC midnight preserves the submitted calendar date without adding a time of day.
+async function availableDonationDate(donorId, donationDate, donationId) {
+  if (donationDate > pakistanDateOnly()) throw dateError(400, 'Donation date cannot be in the future.');
+  const date = new Date(`${donationDate}T00:00:00.000Z`);
+  if (await Donation.exists({ donorId, donationDate: date, ...(donationId && { _id: { $ne: donationId } }) })) {
+    throw dateError(409, 'You already logged a donation on this date.');
+  }
+  return date;
+}
+
 export async function recordOwnDonation(userId, { donationDate, place }) {
   const profile = await requireOwnDonorProfile(userId);
-  if (donationDate > pakistanDateOnly()) {
-    const message = 'Donation date cannot be in the future.';
-    throw new RequestError(400, message, [{ field: 'body.donationDate', message }]);
-  }
-
   const donation = await Donation.create({
     donorId: profile._id,
-    // UTC midnight preserves the submitted calendar date without adding a time of day.
-    donationDate: new Date(`${donationDate}T00:00:00.000Z`),
+    donationDate: await availableDonationDate(profile._id, donationDate),
     place,
   });
   return serializeDonation(donation);
+}
+
+async function findOwnUnconfirmed(userId, donationId) {
+  const profile = await requireOwnDonorProfile(userId);
+  const donation = await Donation.findOne({ _id: donationId, donorId: profile._id });
+  if (!donation) throw new RequestError(404, 'Donation not found.');
+  if (donation.confirmationStatus !== 'unconfirmed') throw confirmedDonation();
+  return donation;
+}
+
+function confirmedDonation() {
+  return new RequestError(409, 'A confirmed donation cannot be changed.');
+}
+
+export async function updateOwnDonation(userId, donationId, { donationDate, place }) {
+  const donation = await findOwnUnconfirmed(userId, donationId);
+  const { donorId } = donation;
+  const date = donationDate && await availableDonationDate(donorId, donationDate, donation._id);
+  const updated = await Donation.findOneAndUpdate(
+    { _id: donation._id, donorId, confirmationStatus: 'unconfirmed' },
+    { $set: { ...(date && { donationDate: date }), ...(place && { place }) } },
+    { returnDocument: 'after', runValidators: true },
+  );
+  if (!updated) throw confirmedDonation();
+  // A corrected date starts a new reminder schedule.
+  if (date && date.getTime() !== donation.donationDate.getTime()) await removeDonationReminders(userId, donation._id);
+  return serializeDonation(updated);
+}
+
+export async function deleteOwnDonation(userId, donationId) {
+  const donation = await findOwnUnconfirmed(userId, donationId);
+  const { deletedCount } = await Donation.deleteOne({
+    _id: donation._id, donorId: donation.donorId, confirmationStatus: 'unconfirmed',
+  });
+  if (!deletedCount) throw confirmedDonation();
+  await removeDonationReminders(userId, donation._id);
 }
 
 export async function listOwnDonations(userId, page) {

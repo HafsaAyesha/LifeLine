@@ -1,19 +1,22 @@
-import { SupportTicket } from '../models/SupportTicket.js';
+import mongoose from 'mongoose';
+import { notificationKinds } from '../models/Notification.js';
+import { maxTicketResponses, SupportTicket } from '../models/SupportTicket.js';
 import { RequestError } from '../utils/RequestError.js';
 import { beginAudit, finishAudit } from './auditService.js';
+import { tryCreateNotification } from './notificationService.js';
 
-const summaryFields = 'category subject status createdAt updatedAt';
+const summaryFields = 'category subject status lastReplyBy createdAt updatedAt';
 const detailFields = summaryFields + ' message +responses';
 
-function ticketSummary({ id, category, subject, status, createdAt, updatedAt }) {
-  return { id, category, subject, status, createdAt, updatedAt };
+function ticketSummary({ id, category, subject, status, lastReplyBy, createdAt, updatedAt }) {
+  return { id, category, subject, status, lastReplyBy: lastReplyBy ?? null, createdAt, updatedAt };
 }
 
 function ticketDetail(ticket, admin) {
   return {
     ...ticketSummary(ticket),
     message: ticket.message,
-    responses: ticket.responses.map(({ message, createdAt }) => ({ message, createdAt })),
+    responses: ticket.responses.map(({ author, message, createdAt }) => ({ author, message, createdAt })),
     ...(admin ? { userId: String(ticket.userId) } : {}),
   };
 }
@@ -86,14 +89,43 @@ export async function changeSupportTicketStatus(actorId, ticketId, status) {
   }, { $set: { status } });
 }
 
-export async function respondToSupportTicket(actorId, ticketId, { message, submissionId }) {
-  const ticket = await prepareTicketUpdate(ticketId);
-  const existing = ticket.responses.find((response) => response.submissionId === submissionId);
-  if (existing) {
-    if (existing.message !== message) throw new RequestError(409, 'This response was already submitted with different text.');
-    return ticketDetail(ticket, true);
+function findSubmitted(ticket, author, { message, submissionId }) {
+  const existing = ticket.responses.find((response) => response.submissionId === submissionId && response.author === author);
+  if (existing && existing.message !== message) {
+    throw new RequestError(409, 'This response was already submitted with different text.');
   }
-  return applyTicketUpdate(ticket, { actorId, action: 'supportTicket.respond' }, {
-    $push: { responses: { message, submissionId, createdAt: new Date() } },
+  return existing;
+}
+
+function newResponse(author, { message, submissionId }) {
+  return { author, message, submissionId, replyId: new mongoose.Types.ObjectId(), createdAt: new Date() };
+}
+
+export async function respondToSupportTicket(actorId, ticketId, input) {
+  const ticket = await prepareTicketUpdate(ticketId);
+  const existing = findSubmitted(ticket, 'admin', input);
+  const response = existing ?? newResponse('admin', input);
+  const detail = existing ? ticketDetail(ticket, true)
+    : await applyTicketUpdate(ticket, { actorId, action: 'supportTicket.respond' }, {
+      $set: { lastReplyBy: 'admin' }, $push: { responses: response },
+    });
+  // A retry reuses the saved reply's ID, so the owner gets one notification per reply.
+  const notificationRecorded = !response.replyId || await tryCreateNotification({
+    recipientId: ticket.userId, kind: notificationKinds.supportReply, resourceId: response.replyId, linkId: ticket._id,
   });
+  return { ticket: detail, notificationRecorded };
+}
+
+export async function replyToOwnSupportTicket(userId, ticketId, input) {
+  const filter = { _id: ticketId, userId };
+  const updated = await SupportTicket.findOneAndUpdate(
+    { ...filter, 'responses.submissionId': { $ne: input.submissionId }, [`responses.${maxTicketResponses - 1}`]: { $exists: false } },
+    { $set: { status: 'open', lastReplyBy: 'owner' }, $push: { responses: newResponse('owner', input) } },
+    { returnDocument: 'after', runValidators: true },
+  ).select(detailFields);
+  if (updated) return ticketDetail(updated, false);
+
+  const ticket = await findTicket(filter, detailFields);
+  if (findSubmitted(ticket, 'owner', input)) return ticketDetail(ticket, false);
+  throw new RequestError(409, 'This ticket has reached its reply limit. Open a new support request.');
 }

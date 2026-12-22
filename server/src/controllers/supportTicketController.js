@@ -1,6 +1,6 @@
 import {
   changeSupportTicketStatus, createSupportTicket, getAdminSupportTicket, getOwnSupportTicket,
-  listAdminSupportTickets, listOwnSupportTickets, respondToSupportTicket,
+  listAdminSupportTickets, listOwnSupportTickets, replyToOwnSupportTicket, respondToSupportTicket,
 } from '../services/supportTicketService.js';
 
 export async function submitTicket(request, response) {
@@ -36,6 +36,12 @@ export async function updateTicketStatus(request, response) {
 
 export async function sendTicketResponse(request, response) {
   const { params, body } = response.locals.validated;
-  const ticket = await respondToSupportTicket(request.user.id, params.ticketId, body);
+  const data = await respondToSupportTicket(request.user.id, params.ticketId, body);
+  return response.json({ success: true, data });
+}
+
+export async function replyToOwnTicket(request, response) {
+  const { params, body } = response.locals.validated;
+  const ticket = await replyToOwnSupportTicket(request.user.id, params.ticketId, body);
   return response.json({ success: true, data: { ticket } });
 }

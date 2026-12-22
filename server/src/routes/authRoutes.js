@@ -2,10 +2,12 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { submitPasswordReset } from '../controllers/accountRequestController.js';
-import { currentAccount, login, logout, register } from '../controllers/authController.js';
+import { currentAccount, finishPasswordReset, login, logout, register } from '../controllers/authController.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { validate } from '../middleware/validate.js';
-import { loginSchema, passwordResetRequestSchema, registrationSchema } from '../validators/authValidators.js';
+import {
+  loginSchema, passwordResetRequestSchema, registrationSchema, temporaryPasswordSchema,
+} from '../validators/authValidators.js';
 
 export const authRoutes = Router();
 const empty = z.strictObject({});
@@ -38,6 +40,8 @@ authRoutes.use((_request, response, next) => {
 });
 authRoutes.post('/register', validate({ ...noParameters, body: registrationSchema }), limitRegistration, register);
 authRoutes.post('/login', limitLogin, validate({ ...noParameters, body: loginSchema }), login);
+authRoutes.post('/temporary-password', limitLogin,
+  validate({ ...noParameters, body: temporaryPasswordSchema }), finishPasswordReset);
 authRoutes.post('/password-reset-request', limitReset, validate({
   ...noParameters,
   body: passwordResetRequestSchema,

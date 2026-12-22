@@ -332,8 +332,8 @@ test('private contact requests enforce ownership, eligibility, consent and non-d
     assert.equal((await ContactRequest.findById(id)).status, 'DECLINED');
     assert.equal(await Notification.countDocuments({ resourceId: id }), 0);
     assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args), [
-      ['Could not record an in-app contact notification.'],
-      ['Could not record an in-app contact notification.'],
+      ['Could not record an in-app notification.'],
+      ['Could not record an in-app notification.'],
     ]);
   });
 
